@@ -25,6 +25,23 @@ describe('parseInventory', () => {
       title: 'Зброя',
       accepts: ['weapon1h', 'weapon2h'],
     });
+    expect(inv.slots[3].accepts).toEqual(['shield']);
+    expect(inv.twoHanded).toEqual({ types: ['weapon2h'], slot: 'weapon', blocks: 'offhand' });
+  });
+
+  it('twoHanded is optional and must point at existing slots', () => {
+    const backpack = { cols: 10, rows: 4 };
+    expect(parseInventory({ backpack, slots: [SLOT] }).twoHanded).toBeUndefined();
+    const two = (twoHanded: unknown) => () =>
+      parseInventory({ backpack, slots: [SLOT], twoHanded });
+    for (const bad of [
+      two({ types: ['weapon2h'], slot: 'weapon', blocks: 'head' }),
+      two({ types: ['weapon2h'], slot: 'head', blocks: 'offhand' }),
+      two({ slot: 'head', blocks: 'head' }),
+      two(5),
+    ]) {
+      expect(bad).toThrow(/^inventory\.json: /);
+    }
   });
 
   it('throws on broken data with an inventory.json prefix', () => {

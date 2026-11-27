@@ -53,6 +53,19 @@ describe('Storage', () => {
     }
   });
 
+  it('saves and loads the equipment; missing or corrupt reads as null', async () => {
+    const backend = memoryBackend();
+    const storage = createStorage(backend);
+    expect(await storage.loadEquipment()).toBeNull();
+    const eq = {
+      head: { uid: 1, base: 'rusted_helm', rarity: 'common' as const, ilvl: 1, affixes: [] },
+    };
+    await storage.saveEquipment(eq);
+    expect(await storage.loadEquipment()).toEqual(eq);
+    backend.data.set('nevendaar.equipment', '{');
+    expect(await storage.loadEquipment()).toBeNull();
+  });
+
   it('round-trips arbitrary JSON values', async () => {
     const storage = createStorage(memoryBackend());
     await storage.save('k', { a: [1, 2] });

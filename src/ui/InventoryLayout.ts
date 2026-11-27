@@ -1,4 +1,5 @@
 // Pure geometry and formatting of the inventory window (no DOM or Pixi, so it is unit-tested).
+import { armorReduction, type HeroStatBlock } from '../gameplay/StatCalc';
 
 /** Window design size in CSS pixels. */
 export const INV = { w: 960, h: 640 };
@@ -27,30 +28,65 @@ export function cardPosition(
   return { x: Math.max(0, x), y: Math.max(0, y) };
 }
 
-export interface HeroStats {
+/** Hero panel data: the final stats (StatCalc) plus name, current health, gold and depth. */
+export interface HeroStats extends HeroStatBlock {
   name: string;
   hp: number;
-  maxHp: number;
-  damage: number;
-  /** Seconds between hits. */
-  cooldown: number;
-  /** Attack reach in tiles. */
-  range: number;
-  /** Tiles per second. */
-  speed: number;
   gold: number;
   depth: number;
 }
 
-/** Hero panel rows [label, value] in display order (the name is the panel title, not a row). */
-export function heroStatRows(s: HeroStats): [string, string][] {
+export interface StatRow {
+  label: string;
+  value: string;
+  /** Differs from the stats with nothing worn (drawn in magic ink). */
+  changed: boolean;
+  /** Zero-valued optional stat; the row stays in the DOM but is not shown. */
+  hidden: boolean;
+}
+
+/**
+ * Hero panel rows in display order (the name is the panel title, not a row); `bare` is the hero
+ * with nothing worn, used to mark the stats changed by equipment.
+ */
+export function heroStatRows(s: HeroStats, bare: HeroStatBlock): StatRow[] {
+  const fmt = {
+    maxHp: (b: HeroStatBlock) => String(b.maxHp),
+    damage: (b: HeroStatBlock) => `${b.min}–${b.max}`,
+    armor: (b: HeroStatBlock) => String(b.armor),
+    lifeSteal: (b: HeroStatBlock) => `${b.lifeSteal} %`,
+    lifeOnKill: (b: HeroStatBlock) => `+${b.lifeOnKill}`,
+    attackSpeed: (b: HeroStatBlock) => `${(1 / b.cooldown).toFixed(1)} / с`,
+    range: (b: HeroStatBlock) => `${b.range.toFixed(1)} тайла`,
+    speed: (b: HeroStatBlock) => `${b.speed.toFixed(1)} тайла/с`,
+  };
+  const row = (label: string, f: (b: HeroStatBlock) => string, hidden = false): StatRow => ({
+    label,
+    value: f(s),
+    changed: f(s) !== f(bare),
+    hidden,
+  });
+  const plain = (label: string, value: string): StatRow => ({
+    label,
+    value,
+    changed: false,
+    hidden: false,
+  });
   return [
-    ["Здоров'я", `${Math.ceil(s.hp)} / ${s.maxHp}`],
-    ['Шкода', String(Math.round(s.damage))],
-    ['Швидкість атаки', `${(1 / s.cooldown).toFixed(1)} / с`],
-    ['Дальність атаки', `${s.range.toFixed(1)} тайла`],
-    ['Швидкість руху', `${s.speed.toFixed(1)} тайла/с`],
-    ['Золото', s.gold.toLocaleString('uk-UA')],
-    ['Глибина', String(s.depth)],
+    { ...row("Здоров'я", fmt.maxHp), value: `${Math.ceil(s.hp)} / ${s.maxHp}` },
+    row('Шкода', fmt.damage),
+    row('Броня', fmt.armor),
+    row('Вампіризм', fmt.lifeSteal, s.lifeSteal === 0),
+    row("Здоров'я за вбивство", fmt.lifeOnKill, s.lifeOnKill === 0),
+    row('Швидкість атаки', fmt.attackSpeed),
+    row('Дальність атаки', fmt.range),
+    row('Швидкість руху', fmt.speed),
+    plain('Золото', s.gold.toLocaleString('uk-UA')),
+    plain('Глибина', String(s.depth)),
   ];
+}
+
+/** Tooltip of the armor row: «Зменшення шкоди: 33 % від монстра рівня 1». */
+export function armorHint(armor: number): string {
+  return `Зменшення шкоди: ${Math.round(armorReduction(armor, 1) * 100)} % від монстра рівня 1`;
 }

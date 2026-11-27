@@ -75,9 +75,11 @@ tests/               Vitest-специфікації, що дзеркалять 
 
 ### ECS
 - Компоненти — прості структури bitECS `defineComponent`: `Position {x,y}`, `Velocity`, `Sprite`,
-  `Health`, `Stats`, `Inventory`, `AI`, `Projectile`, `Loot`, `Player`, `Lifetime`.
+  `Health`, `Stats`, `Inventory`, `AI`, `Projectile`, `Loot`, `Player`, `Lifetime`. `Attack {min, max, level}` —
+  діапазон удару й рівень атакуючого (для броні); броня, вампіризм і здоров'я за вбивство героя — `CombatStats`.
 - Порядок виконання систем оголошується один раз в `ecs/world.ts`:
-  `input → ai → movement → combat → projectiles → loot → lifetime → animation → render`.
+  `input → equipment → ai → movement → combat → projectiles → loot → lifetime → animation → render`.
+  `equipment` застосовує команди вікна з `Input.equip` і перераховує стати героя лише при зміні екіпіровки.
 - Видалення сутностей відбувається лише в окремому кроці очищення наприкінці кадру.
 - Жодних прямих викликів між системами. Спілкування через компоненти або типізовану чергу подій.
 
@@ -122,7 +124,11 @@ tests/               Vitest-специфікації, що дзеркалять 
   зберігається лише результат ролу.
 - Лут на землі — `GoldPile` + side-map `SackItems` (є артефакти → мішечок); список артефактів героя —
   side-map `Backpack` (порядок підбору), зберігається через `Storage.saveInventory`.
-- `StatCalc.compute(base, items, buffs)` — чиста функція; тестуй кожну зміну формули.
+- Екіпіровка — side-map `Equipped` (`slotId → Item`; значення замінюється, а не мутується); одягнене виходить з
+  `Backpack`. Переміщення — `gameplay/Equipment.ts` (`moveItem`, `restoreEquipment`), дворучність — `twoHanded`
+  в `inventory.json`; зберігається через `Storage.saveEquipment`.
+- `StatCalc.compute(base, items, data)` — чиста функція (усі модифікатори глобальні: спершу flat, потім сумарний %);
+  броня героя зменшує вхідну шкоду через `damageTaken` (`ARMOR`, `MIN_HIT` у `config.ts`). Тестуй кожну зміну формули.
 - RNG сідований (`mulberry32`), seed зберігається в сейві, щоб забіги були відтворювані.
 
 ## 5. Арт-пайплайн (довідково; агенти здебільшого пишуть тулінг для нього)
@@ -162,7 +168,7 @@ npm run data:check   # валідація JSON-даних за схемами
 2. [ ] Рух кліком з A*-пошуком шляху, 8-напрямковий placeholder-герой (кольорові прямокутники — ок).
 3. [ ] 3 типи монстрів з простою FSM (idle → chase → attack).
 4. [ ] Ближній бій + одна дальня навичка, здоров'я, смерть, респаун.
-5. [ ] Дроп луту з афіксами, сітка інвентаря, екіпірування → зміна статів.
+5. [x] Дроп луту з афіксами, сітка інвентаря, екіпірування → зміна статів.
 6. [ ] Збереження/завантаження через IndexedDB.
 7. [ ] Один процедурно згенерований рівень підземелля з туманом війни.
 

@@ -1,10 +1,11 @@
 {
   "backpack": { "cols": 10, "rows": 4 },
+  "twoHanded": { "types": ["weapon2h"], "slot": "weapon", "blocks": "offhand" },
   "slots": [
     { "id": "head", "title": "Шолом", "accepts": ["helm"] },
     { "id": "amulet", "title": "Амулет", "accepts": ["amulet"] },
     { "id": "weapon", "title": "Зброя", "accepts": ["weapon1h", "weapon2h"] },
-    { "id": "offhand", "title": "Лівиця", "accepts": ["shield", "weapon1h"] },
+    { "id": "offhand", "title": "Лівиця", "accepts": ["shield"] },
     { "id": "gloves", "title": "Рукавиці", "accepts": ["gloves"] },
     { "id": "belt", "title": "Пояс", "accepts": ["belt"] },
     { "id": "ring1", "title": "Кільце", "accepts": ["ring"] },

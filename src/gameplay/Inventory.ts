@@ -1,13 +1,21 @@
-/** Equipment slot: `accepts` lists item types it will take (unused until items exist). */
+/** Equipment slot: `accepts` lists the item types it takes. */
 export interface SlotDef {
   id: string;
   title: string;
   accepts: string[];
 }
 
+/** Item `types` worn in `slot` that leave the `blocks` slot empty (two-handed weapons). */
+export interface TwoHandedDef {
+  types: string[];
+  slot: string;
+  blocks: string;
+}
+
 export interface InventoryDef {
   backpack: { cols: number; rows: number };
   slots: SlotDef[];
+  twoHanded?: TwoHandedDef;
 }
 
 export const INVENTORY_URL = 'assets/data/inventory.json';
@@ -50,5 +58,18 @@ export function parseInventory(json: unknown): InventoryDef {
     }
     return { id: s.id, title: s.title, accepts: s.accepts as string[] };
   });
-  return { backpack, slots };
+  if (root.twoHanded === undefined) return { backpack, slots };
+  const t = obj(root.twoHanded, 'twoHanded');
+  if (!Array.isArray(t.types) || !t.types.every((a) => typeof a === 'string')) {
+    fail('twoHanded.types must be an array of strings');
+  }
+  for (const key of ['slot', 'blocks'] as const) {
+    if (typeof t[key] !== 'string' || !ids.has(t[key])) fail(`twoHanded.${key} must be a slot id`);
+  }
+  const twoHanded = {
+    types: t.types as string[],
+    slot: t.slot as string,
+    blocks: t.blocks as string,
+  };
+  return { backpack, slots, twoHanded };
 }

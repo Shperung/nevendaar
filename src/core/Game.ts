@@ -4,18 +4,23 @@ import { ClipId, CLIPS, frameAlias, UnitId, UNITS } from '../assets/manifest';
 import { DEPTH, FIXED_DT, HERO_NAME, MONSTER_PACKS, MONSTER_SPAWN_CLEARANCE } from '../config';
 import { Attack } from '../ecs/components/Attack';
 import { Backpack } from '../ecs/components/Backpack';
+import { CombatStats } from '../ecs/components/CombatStats';
 import { Dead } from '../ecs/components/Dead';
+import { Equipped } from '../ecs/components/Equipped';
 import { Health } from '../ecs/components/Health';
 import { Position } from '../ecs/components/Position';
 import { Speed } from '../ecs/components/Speed';
 import { Wallet } from '../ecs/components/Wallet';
 import { createGameWorld, createStep, spawnHero, spawnMonster } from '../ecs/world';
+import { HERO_BASE } from '../ecs/systems/equipment';
 import { createRenderSystem, drawMap } from '../ecs/systems/render';
+import type { Equipped as Worn } from '../gameplay/Equipment';
 import type { InventoryDef } from '../gameplay/Inventory';
 import type { Item, ItemData } from '../gameplay/Items';
 import type { LootTable } from '../gameplay/Loot';
 import type { MonsterDef } from '../gameplay/Monster';
 import { mulberry32 } from '../gameplay/Random';
+import { compute } from '../gameplay/StatCalc';
 import type { Biome } from '../map/Biome';
 import { floorPacks } from '../map/GameMap';
 import { toScreen } from '../map/IsoMath';
@@ -42,6 +47,7 @@ export class Game {
     private readonly storage: Storage,
     private readonly startGold: number,
     private readonly startItems: Item[],
+    private readonly startEquipped: Worn,
   ) {}
 
   start(): void {
@@ -49,8 +55,17 @@ export class Game {
     const world = createGameWorld();
     // New seed every run until it is kept in the save (AGENTS.md §4).
     const rng = mulberry32((Math.random() * 2 ** 32) >>> 0);
-    const firstUid = this.startItems.reduce((m, i) => Math.max(m, i.uid), 0) + 1;
-    const step = createStep(TEST_MAP, TEST_MAP_SPAWN, rng, this.loot, this.itemData, firstUid);
+    const startAll = [...this.startItems, ...Object.values(this.startEquipped)];
+    const firstUid = startAll.reduce((m, i) => Math.max(m, i.uid), 0) + 1;
+    const step = createStep(
+      TEST_MAP,
+      TEST_MAP_SPAWN,
+      rng,
+      this.loot,
+      this.itemData,
+      firstUid,
+      this.inventory,
+    );
 
     const worldLayer = new Container({ sortableChildren: true });
     app.stage.addChild(worldLayer);
@@ -95,6 +110,7 @@ export class Game {
       TEST_MAP_SPAWN.y,
       this.startGold,
       this.startItems,
+      this.startEquipped,
     );
     const packs = floorPacks(
       TEST_MAP,
@@ -119,12 +135,20 @@ export class Game {
     }
     const inventoryWindow = new InventoryWindow(this.inventory);
     const backpack = Backpack.get(hero) ?? [];
-    inventoryWindow.setItems(backpack, this.itemData);
+    let equipped = Equipped.get(hero) ?? {};
+    inventoryWindow.setItems(backpack, equipped, this.itemData);
+    // The equipment system applies the move on the next fixed step (AGENTS.md §4).
+    inventoryWindow.onMove = (uid, to) => Input.equip.push({ uid, to });
+    const bare = compute(HERO_BASE, [], this.itemData);
     const heroStats = (): HeroStats => ({
       name: HERO_NAME,
       hp: Health.current[hero],
       maxHp: Health.max[hero],
-      damage: Attack.damage[hero],
+      min: Attack.min[hero],
+      max: Attack.max[hero],
+      armor: CombatStats.armor[hero],
+      lifeSteal: CombatStats.lifeSteal[hero],
+      lifeOnKill: CombatStats.lifeOnKill[hero],
       cooldown: Attack.cooldown[hero],
       range: Attack.range[hero],
       speed: Speed.value[hero],
@@ -133,7 +157,7 @@ export class Game {
     });
     const toggleInventory = () => {
       if (inventoryWindow.isOpen) inventoryWindow.close();
-      else if (!hasComponent(world, Dead, hero)) inventoryWindow.open(heroStats());
+      else if (!hasComponent(world, Dead, hero)) inventoryWindow.open(heroStats(), bare);
     };
     // The world keeps running: the window only drops a held button so the hero stops following it.
     inventoryWindow.onChange = (open) => {
@@ -158,7 +182,9 @@ export class Game {
     hud.layout(app.screen.width, app.screen.height);
     findLog.layout(app.screen.height);
     let savedGold = this.startGold;
-    let knownItems = backpack.length;
+    // Every uid the hero owns: a backpack entry not in here is a new find (unequipping is not).
+    const known = new Set([...backpack, ...Object.values(equipped)].map((i) => i.uid));
+    let packLength = backpack.length;
 
     // Hero position in world screen pixels, interpolated the same way render.ts does.
     const heroScreen = (alpha: number) =>
@@ -193,19 +219,24 @@ export class Game {
       const gold = Wallet.gold[hero];
       hud.update({ gold, hp: Health.current[hero], maxHp: Health.max[hero] });
       minimap.update(hero);
-      if (inventoryWindow.isOpen) inventoryWindow.update(heroStats());
+      if (inventoryWindow.isOpen) inventoryWindow.update(heroStats(), bare);
       if (gold !== savedGold) {
         savedGold = gold;
         void this.storage.saveGold(gold);
       }
-      // Picked up artifacts: log them, rebuild the backpack grid and save (only on change).
-      if (backpack.length !== knownItems) {
-        for (const item of backpack.slice(knownItems)) {
+      // Picked up or moved artifacts: log new finds, rebuild the window and save (only on change).
+      const worn = Equipped.get(hero) ?? equipped;
+      if (backpack.length !== packLength || worn !== equipped) {
+        for (const item of backpack) {
+          if (known.has(item.uid)) continue;
+          known.add(item.uid);
           findLog.push(`Знайдено: ${itemName(this.itemData, item)}`, RARITY_GLOW[item.rarity]);
         }
-        knownItems = backpack.length;
-        inventoryWindow.setItems(backpack, this.itemData);
+        packLength = backpack.length;
+        equipped = worn;
+        inventoryWindow.setItems(backpack, equipped, this.itemData);
         void this.storage.saveInventory(backpack);
+        void this.storage.saveEquipment(equipped);
       }
       findLog.update(ticker.deltaMS);
     });

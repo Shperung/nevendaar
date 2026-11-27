@@ -8,4 +8,6 @@ export const Input = {
   pointer: { x: 0, y: 0 },
   /** The pointer is over the side panel (`pointer` then keeps its last position in the game area). */
   overPanel: false,
+  /** Equipment moves from the inventory window: artifact uid → slot id, 'pack' or 'auto'. */
+  equip: [] as { uid: number; to: string }[],
 };

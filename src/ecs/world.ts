@@ -1,6 +1,8 @@
 import { addComponent, addEntity, createWorld, type IWorld } from 'bitecs';
 import { UnitId } from '../assets/manifest';
 import { DEPTH, HERO_ATTACK, HERO_HP, HERO_SPEED, MONSTER_LEASH_FACTOR } from '../config';
+import type { Equipped as Worn } from '../gameplay/Equipment';
+import type { InventoryDef } from '../gameplay/Inventory';
 import type { Item, ItemData } from '../gameplay/Items';
 import type { GoldDef, ItemDropDef, LootTable } from '../gameplay/Loot';
 import type { MonsterDef } from '../gameplay/Monster';
@@ -10,6 +12,8 @@ import type { Point } from '../map/Pathfinder';
 import { AI } from './components/AI';
 import { Attack } from './components/Attack';
 import { Backpack } from './components/Backpack';
+import { CombatStats } from './components/CombatStats';
+import { Equipped } from './components/Equipped';
 import { GoldDrop } from './components/GoldDrop';
 import { GoldPile } from './components/GoldPile';
 import { Health } from './components/Health';
@@ -24,6 +28,7 @@ import { aiSystem } from './systems/ai';
 import { animationSystem } from './systems/animation';
 import { createCleanupSystem } from './systems/cleanup';
 import { createCombatSystem } from './systems/combat';
+import { createEquipmentSystem } from './systems/equipment';
 import { createInputSystem } from './systems/input';
 import { createLootSystem } from './systems/loot';
 import { movementSystem } from './systems/movement';
@@ -32,7 +37,7 @@ export function createGameWorld(): IWorld {
   return createWorld();
 }
 
-/** Fixed-step systems, in order: input → ai → movement → combat → loot → ... (see AGENTS.md §4). */
+/** Fixed-step systems, in order: input → equipment → ai → movement → combat → loot → ... (AGENTS.md §4). */
 export function createStep(
   map: GameMap,
   heroSpawn: Point,
@@ -40,13 +45,16 @@ export function createStep(
   loot: LootTable,
   items: ItemData,
   firstUid: number,
+  inventory: InventoryDef,
 ): (world: IWorld) => void {
   const inputSystem = createInputSystem(map);
-  const combatSystem = createCombatSystem(map);
+  const equipmentSystem = createEquipmentSystem(inventory, items);
+  const combatSystem = createCombatSystem(map, rng);
   const lootSystem = createLootSystem(map, rng, loot, items, firstUid);
   const cleanupSystem = createCleanupSystem(heroSpawn);
   return (world) => {
     inputSystem(world);
+    equipmentSystem(world);
     aiSystem(world);
     movementSystem(world);
     combatSystem(world);
@@ -62,12 +70,15 @@ export function spawnHero(
   y: number,
   gold: number,
   items: Item[] = [],
+  equipped: Worn = {},
 ): number {
   const eid = addEntity(world);
   addComponent(world, Player, eid);
   addComponent(world, Wallet, eid);
   Wallet.gold[eid] = gold;
   Backpack.set(eid, [...items]);
+  Equipped.set(eid, equipped);
+  addComponent(world, CombatStats, eid);
   addComponent(world, Position, eid);
   addComponent(world, Speed, eid);
   addComponent(world, Sprite, eid);
@@ -78,7 +89,9 @@ export function spawnHero(
   Speed.value[eid] = HERO_SPEED;
   Sprite.unit[eid] = UnitId.Hero;
   Sprite.dir[eid] = 4; // S, facing the camera
-  Attack.damage[eid] = HERO_ATTACK.damage;
+  // Final stats come from the equipment system on the first step.
+  Attack.min[eid] = Attack.max[eid] = HERO_ATTACK.damage;
+  Attack.level[eid] = 1;
   Attack.range[eid] = HERO_ATTACK.range;
   Attack.cooldown[eid] = HERO_ATTACK.cooldown;
   Health.current[eid] = Health.max[eid] = HERO_HP;
@@ -108,7 +121,8 @@ export function spawnMonster(
   Sprite.dir[eid] = dir;
   Health.current[eid] = Health.max[eid] = def.hp;
   Speed.value[eid] = def.speed;
-  Attack.damage[eid] = def.damage;
+  Attack.min[eid] = Attack.max[eid] = def.damage;
+  Attack.level[eid] = def.level;
   Attack.range[eid] = def.range;
   Attack.cooldown[eid] = def.cooldown;
   AI.aggro[eid] = def.aggro;

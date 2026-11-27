@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { HeroStatBlock } from '../../src/gameplay/StatCalc';
 import {
+  armorHint,
   cardPosition,
   heroStatRows,
   inventoryScale,
   type HeroStats,
+  type StatRow,
 } from '../../src/ui/InventoryLayout';
 
 describe('inventoryScale', () => {
@@ -44,27 +47,65 @@ describe('cardPosition', () => {
 });
 
 describe('heroStatRows', () => {
-  const stats: HeroStats = {
-    name: 'Вотан',
-    hp: 86.4,
-    maxHp: 120,
-    damage: 10,
+  const bare: HeroStatBlock = {
+    maxHp: 100,
+    min: 10,
+    max: 10,
+    armor: 0,
     cooldown: 0.5,
     range: 1.2,
     speed: 4,
+    lifeSteal: 0,
+    lifeOnKill: 0,
+  };
+  const stats: HeroStats = {
+    ...bare,
+    name: 'Вотан',
+    hp: 86.4,
+    maxHp: 107,
+    min: 14,
+    max: 18,
+    armor: 15,
     gold: 12345,
     depth: 1,
   };
+  const show = (rows: StatRow[]) =>
+    rows.filter((r) => !r.hidden).map((r) => [r.label, r.value, r.changed]);
 
-  it('formats every row in order', () => {
-    expect(heroStatRows(stats)).toEqual([
-      ["Здоров'я", '87 / 120'],
-      ['Шкода', '10'],
-      ['Швидкість атаки', '2.0 / с'],
-      ['Дальність атаки', '1.2 тайла'],
-      ['Швидкість руху', '4.0 тайла/с'],
-      ['Золото', (12345).toLocaleString('uk-UA')],
-      ['Глибина', '1'],
+  it('formats every row in order and marks the changed ones', () => {
+    expect(show(heroStatRows(stats, bare))).toEqual([
+      ["Здоров'я", '87 / 107', true],
+      ['Шкода', '14–18', true],
+      ['Броня', '15', true],
+      ['Швидкість атаки', '2.0 / с', false],
+      ['Дальність атаки', '1.2 тайла', false],
+      ['Швидкість руху', '4.0 тайла/с', false],
+      ['Золото', (12345).toLocaleString('uk-UA'), false],
+      ['Глибина', '1', false],
     ]);
+  });
+
+  it('keeps zero life steal / life on kill rows hidden, shows them otherwise', () => {
+    expect(heroStatRows(stats, bare).length).toBe(10);
+    const rows = heroStatRows({ ...stats, lifeSteal: 3, lifeOnKill: 4 }, bare);
+    expect(rows[3]).toEqual({ label: 'Вампіризм', value: '3 %', changed: true, hidden: false });
+    expect(rows[4]).toEqual({
+      label: "Здоров'я за вбивство",
+      value: '+4',
+      changed: true,
+      hidden: false,
+    });
+  });
+
+  it('nothing is changed with nothing worn', () => {
+    const rows = heroStatRows({ ...bare, name: 'Вотан', hp: 100, gold: 0, depth: 1 }, bare);
+    expect(rows.some((r) => r.changed)).toBe(false);
+  });
+});
+
+describe('armorHint', () => {
+  it('shows the reduction against a level 1 monster', () => {
+    expect(armorHint(15)).toBe('Зменшення шкоди: 33 % від монстра рівня 1');
+    expect(armorHint(0)).toBe('Зменшення шкоди: 0 % від монстра рівня 1');
   });
 });

@@ -149,6 +149,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Stat changed by equipment: magic ink, like the blue numbers of the D2 character sheet. */
+.inv-stats dd.is-changed {
+  color: #2c3f73;
+}
+
 /* Center: hero painting with the equipment slots on top. */
 .inv-doll {
   position: relative;
@@ -190,8 +195,33 @@
   background-image: url(/assets/ui/icon_sword.png);
 }
 
-/* Slot tooltip in the HUD tooltip style. */
-.inv-slot:hover::after {
+.inv-slot.has-item::before,
+.inv-slot.is-shadow::before {
+  display: none;
+}
+
+/* Worn artifact: a 56 × 56 icon in the diamond, which glows in the rarity color. */
+.inv-slot.has-item {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--rarity) 80%, transparent))
+    drop-shadow(0 2px 4px rgb(0 0 0 / 0.8));
+}
+
+.inv-slot.has-item:hover {
+  filter: brightness(1.25) drop-shadow(0 0 8px var(--rarity));
+}
+
+.inv-slot .inv-slot-icon {
+  position: absolute;
+  inset: 12px;
+}
+
+/* Blocked off-hand: a pale copy of the two-handed weapon. */
+.inv-slot-shadow {
+  opacity: 0.3;
+}
+
+/* Slot tooltip in the HUD tooltip style (empty slots only; worn ones show the artifact card). */
+.inv-slot:not(.has-item):hover::after {
   content: attr(data-title);
   position: absolute;
   left: 50%;
@@ -206,6 +236,64 @@
   outline: 1px solid #2e2a24;
   outline-offset: -5px;
   z-index: 1;
+}
+
+/* Drag-and-drop: the dragged icon follows the cursor, its source fades, slots show where it fits. */
+.inv-drag {
+  position: absolute;
+  z-index: 3;
+  width: 40px;
+  height: 40px;
+  opacity: 0.85;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.8));
+}
+
+.inv-drag.is-flying {
+  transition:
+    left 120ms ease-in,
+    top 120ms ease-in;
+}
+
+.inv-drag .inv-drag-icon {
+  position: absolute;
+  inset: 0;
+}
+
+.is-source {
+  opacity: 0.35;
+}
+
+.inv.is-dragging .inv-slot::after {
+  display: none;
+}
+
+.inv-slot.is-ok {
+  filter: brightness(1.35) drop-shadow(0 0 6px rgb(224 176 80 / 0.7));
+}
+
+.inv-slot.is-ok.is-over {
+  filter: brightness(1.6) drop-shadow(0 0 12px rgb(224 176 80 / 0.95));
+}
+
+.inv-slot.is-no {
+  opacity: 0.5;
+}
+
+/* Will be emptied: a two-handed weapon pushes the off-hand item out. */
+.inv-slot.is-blocked {
+  filter: drop-shadow(0 0 8px rgb(200 90 40 / 0.9));
+}
+
+.inv-slot.is-reject {
+  animation: inv-reject 200ms ease-out;
+}
+
+@keyframes inv-reject {
+  40% {
+    opacity: 1;
+    filter: brightness(1.3) drop-shadow(0 0 12px rgb(220 40 30 / 0.95));
+  }
 }
 
 /* Slot positions in the 688 × 400 doll; the bottom inner pair flanks the hero's feet. */
@@ -405,6 +493,14 @@
 
 .inv-card-type {
   margin: 0;
+}
+
+.inv-card-worn {
+  margin: -6px 0 8px;
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  color: #6b5a3a;
 }
 
 /* Thin ink line with a small diamond in the middle. */

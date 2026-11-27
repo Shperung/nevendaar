@@ -2,6 +2,7 @@ import { Application, Assets } from 'pixi.js';
 import { manifest } from './assets/manifest';
 import { BG_COLOR } from './config';
 import { Game } from './core/Game';
+import { restoreEquipment } from './gameplay/Equipment';
 import { INVENTORY_URL, parseInventory } from './gameplay/Inventory';
 import { AFFIXES_URL, ITEMS_URL, parseItemData, restoreItems } from './gameplay/Items';
 import { LOOT_URL, parseLoot } from './gameplay/Loot';
@@ -38,5 +39,6 @@ await Assets.load({ alias: 'loot_sack', src: 'assets/atlases/loot/loot_sack.png'
 const storage = createStorage(localStorage);
 const gold = await storage.loadGold();
 const items = restoreItems(await storage.loadInventory(), itemData);
+const equipped = restoreEquipment(await storage.loadEquipment(), itemData, inventory, items);
 
-new Game(app, biome, monsters, loot, inventory, itemData, storage, gold, items).start();
+new Game(app, biome, monsters, loot, inventory, itemData, storage, gold, items, equipped).start();

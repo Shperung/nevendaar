@@ -1,3 +1,4 @@
+import type { Equipped } from '../gameplay/Equipment';
 import type { Item } from '../gameplay/Items';
 
 /** Synchronous key-value backend; `localStorage` in the game, an in-memory map in tests. */
@@ -8,6 +9,7 @@ export interface StorageBackend {
 
 const GOLD_KEY = 'nevendaar.gold';
 const INVENTORY_KEY = 'nevendaar.inventory';
+const EQUIPMENT_KEY = 'nevendaar.equipment';
 
 /**
  * The only access point to persistent storage. The API is async so the backend can move to
@@ -44,6 +46,9 @@ export function createStorage(backend: StorageBackend) {
       return Array.isArray(v) ? v : [];
     },
     saveInventory: (items: readonly Item[]) => save(INVENTORY_KEY, items),
+    /** Saved equipment as raw JSON (checked by restoreEquipment), or null. */
+    loadEquipment: () => load(EQUIPMENT_KEY),
+    saveEquipment: (eq: Equipped) => save(EQUIPMENT_KEY, eq),
   };
 }
 
