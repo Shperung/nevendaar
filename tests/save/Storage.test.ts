@@ -66,6 +66,16 @@ describe('Storage', () => {
     expect(await storage.loadEquipment()).toBeNull();
   });
 
+  it('saves and loads the hero progress; corrupt reads as null', async () => {
+    const backend = memoryBackend();
+    const storage = createStorage(backend);
+    expect(await storage.loadHero()).toBeNull();
+    await storage.saveHero({ level: 5, xp: 340 });
+    expect(await storage.loadHero()).toEqual({ level: 5, xp: 340 });
+    backend.data.set('nevendaar.hero', 'зіпсовано');
+    expect(await storage.loadHero()).toBeNull();
+  });
+
   it('round-trips arbitrary JSON values', async () => {
     const storage = createStorage(memoryBackend());
     await storage.save('k', { a: [1, 2] });

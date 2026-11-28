@@ -1,0 +1,12 @@
+{
+  "maxLevel": 50,
+  "xpCurve": { "base": 50, "power": 2 },
+  "perLevel": { "hp": 10, "damage": 1 },
+  "levelDiff": {
+    "grace": 2,
+    "penaltyPerLevel": 0.15,
+    "minMult": 0.05,
+    "bonusPerLevel": 0.1,
+    "maxMult": 1.5
+  }
+}

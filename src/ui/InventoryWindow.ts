@@ -12,7 +12,7 @@ import {
 import { describeItem, RARITY_GLOW, RARITY_INK, type ItemCard } from './ItemText';
 import './inventory.css';
 
-/** Rows before this index go to the stats plaque, the rest (gold, depth) to the bottom one. */
+/** Rows before this index go to the stats plaque, the rest (level, experience, gold, depth) to the bottom one. */
 const STATS_ROWS = 8;
 /** Index of the armor row in heroStatRows (it gets the reduction tooltip). */
 const ARMOR_ROW = 2;

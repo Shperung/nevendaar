@@ -5,6 +5,7 @@ import { Game } from './core/Game';
 import { restoreEquipment } from './gameplay/Equipment';
 import { INVENTORY_URL, parseInventory } from './gameplay/Inventory';
 import { AFFIXES_URL, ITEMS_URL, parseItemData, restoreItems } from './gameplay/Items';
+import { LEVELING_URL, parseLeveling, restoreHero } from './gameplay/Leveling';
 import { LOOT_URL, parseLoot } from './gameplay/Loot';
 import { MONSTERS_URL, type MonsterDef } from './gameplay/Monster';
 import { BIOMES_URL, biomeTextures, type Biome } from './map/Biome';
@@ -32,6 +33,7 @@ const itemData = parseItemData(
   await Assets.load<unknown>(ITEMS_URL),
   await Assets.load<unknown>(AFFIXES_URL),
 );
+const leveling = parseLeveling(await Assets.load<unknown>(LEVELING_URL));
 // Not in the manifest bundle: a missing file would fail loadBundle; render.ts falls back to Graphics.
 await Assets.load({ alias: 'loot_sack', src: 'assets/atlases/loot/loot_sack.png' }).catch(() =>
   console.warn('loot_sack.png not found, the sack is drawn as a placeholder'),
@@ -40,5 +42,19 @@ const storage = createStorage(localStorage);
 const gold = await storage.loadGold();
 const items = restoreItems(await storage.loadInventory(), itemData);
 const equipped = restoreEquipment(await storage.loadEquipment(), itemData, inventory, items);
+const hero = restoreHero(await storage.loadHero(), leveling);
 
-new Game(app, biome, monsters, loot, inventory, itemData, storage, gold, items, equipped).start();
+new Game(
+  app,
+  biome,
+  monsters,
+  loot,
+  inventory,
+  itemData,
+  leveling,
+  storage,
+  gold,
+  items,
+  equipped,
+  hero,
+).start();

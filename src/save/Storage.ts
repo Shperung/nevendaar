@@ -1,5 +1,6 @@
 import type { Equipped } from '../gameplay/Equipment';
 import type { Item } from '../gameplay/Items';
+import type { HeroProgress } from '../gameplay/Leveling';
 
 /** Synchronous key-value backend; `localStorage` in the game, an in-memory map in tests. */
 export interface StorageBackend {
@@ -10,6 +11,7 @@ export interface StorageBackend {
 const GOLD_KEY = 'nevendaar.gold';
 const INVENTORY_KEY = 'nevendaar.inventory';
 const EQUIPMENT_KEY = 'nevendaar.equipment';
+const HERO_KEY = 'nevendaar.hero';
 
 /**
  * The only access point to persistent storage. The API is async so the backend can move to
@@ -49,6 +51,9 @@ export function createStorage(backend: StorageBackend) {
     /** Saved equipment as raw JSON (checked by restoreEquipment), or null. */
     loadEquipment: () => load(EQUIPMENT_KEY),
     saveEquipment: (eq: Equipped) => save(EQUIPMENT_KEY, eq),
+    /** Saved hero progress as raw JSON (checked by restoreHero), or null. */
+    loadHero: () => load(HERO_KEY),
+    saveHero: (p: HeroProgress) => save(HERO_KEY, p),
   };
 }
 

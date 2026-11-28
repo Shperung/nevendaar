@@ -83,3 +83,15 @@ export function healthFraction(current: number, max: number): number {
   if (!(max > 0)) return 0;
   return Math.max(0, Math.min(1, current / max));
 }
+
+/** Experience bar fill in [0, 1]; 0 when `next` is not positive (max level). */
+export function xpFraction(xp: number, next: number): number {
+  return healthFraction(xp, next);
+}
+
+/** Experience bar tooltip: «Досвід: 340 / 1 250 (27%)», floored so it never shows 100 % early. */
+export function xpHint(level: number, xp: number, next: number, maxLevel: number): string {
+  if (level >= maxLevel) return 'Максимальний рівень';
+  const n = (v: number) => v.toLocaleString('uk-UA');
+  return `Досвід: ${n(xp)} / ${n(next)} (${Math.floor(xpFraction(xp, next) * 100)}%)`;
+}

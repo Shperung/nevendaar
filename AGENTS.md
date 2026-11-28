@@ -42,7 +42,7 @@ public/assets/
   atlases/{biome}/ текстури ландшафту біому (ground + перешкоди), напр. atlases/snow/
   ui/           текстури HUD (бічна панель, медальйони, іконки) у 2× дизайн-px, курсор
   ui/items/     іконки артефактів 128×128 (`item_<base>`, `unique_<id>` — поле `icon` в items.json)
-  data/         items.json, affixes.json, monsters.json, skills.json, biomes.json
+  data/         items.json, affixes.json, monsters.json, skills.json, biomes.json, leveling.json
   audio/
 src/
   main.ts            лише бутстрап — створити Pixi app, завантажити маніфест, стартувати Game
@@ -79,7 +79,7 @@ tests/               Vitest-специфікації, що дзеркалять 
   діапазон удару й рівень атакуючого (для броні); броня, вампіризм і здоров'я за вбивство героя — `CombatStats`.
 - Порядок виконання систем оголошується один раз в `ecs/world.ts`:
   `input → equipment → ai → movement → combat → projectiles → loot → lifetime → animation → render`.
-  `equipment` застосовує команди вікна з `Input.equip` і перераховує стати героя лише при зміні екіпіровки.
+  `equipment` застосовує команди вікна з `Input.equip` і перераховує стати героя лише при зміні екіпіровки або рівня.
 - Видалення сутностей відбувається лише в окремому кроці очищення наприкінці кадру.
 - Жодних прямих викликів між системами. Спілкування через компоненти або типізовану чергу подій.
 
@@ -129,6 +129,10 @@ tests/               Vitest-специфікації, що дзеркалять 
   в `inventory.json`; зберігається через `Storage.saveEquipment`.
 - `StatCalc.compute(base, items, data)` — чиста функція (усі модифікатори глобальні: спершу flat, потім сумарний %);
   броня героя зменшує вхідну шкоду через `damageTaken` (`ARMOR`, `MIN_HIT` у `config.ts`). Тестуй кожну зміну формули.
+- Прокачка — компонент героя `Experience {level, xp}` (`xp` — у межах поточного рівня); монстр дає `XpReward.xp`
+  за свій рівень (`Attack.level`). Крива, множник за різницю рівнів і приріст статів — `gameplay/Leveling.ts` +
+  `leveling.json`. `combat` нараховує XP при вбивстві героєм; `equipment` бере базу `levelBase(HERO_BASE, level)` і
+  перераховує стати (з повним лікуванням) також при зміні рівня. Зберігається через `Storage.saveHero`.
 - RNG сідований (`mulberry32`), seed зберігається в сейві, щоб забіги були відтворювані.
 
 ## 5. Арт-пайплайн (довідково; агенти здебільшого пишуть тулінг для нього)

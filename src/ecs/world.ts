@@ -4,6 +4,7 @@ import { DEPTH, HERO_ATTACK, HERO_HP, HERO_SPEED, MONSTER_LEASH_FACTOR } from '.
 import type { Equipped as Worn } from '../gameplay/Equipment';
 import type { InventoryDef } from '../gameplay/Inventory';
 import type { Item, ItemData } from '../gameplay/Items';
+import type { HeroProgress, LevelingDef } from '../gameplay/Leveling';
 import type { GoldDef, ItemDropDef, LootTable } from '../gameplay/Loot';
 import type { MonsterDef } from '../gameplay/Monster';
 import type { Rng } from '../gameplay/Random';
@@ -14,6 +15,7 @@ import { Attack } from './components/Attack';
 import { Backpack } from './components/Backpack';
 import { CombatStats } from './components/CombatStats';
 import { Equipped } from './components/Equipped';
+import { Experience } from './components/Experience';
 import { GoldDrop } from './components/GoldDrop';
 import { GoldPile } from './components/GoldPile';
 import { Health } from './components/Health';
@@ -24,6 +26,7 @@ import { SackItems } from './components/SackItems';
 import { Speed } from './components/Speed';
 import { Sprite } from './components/Sprite';
 import { Wallet } from './components/Wallet';
+import { XpReward } from './components/XpReward';
 import { aiSystem } from './systems/ai';
 import { animationSystem } from './systems/animation';
 import { createCleanupSystem } from './systems/cleanup';
@@ -46,10 +49,11 @@ export function createStep(
   items: ItemData,
   firstUid: number,
   inventory: InventoryDef,
+  leveling: LevelingDef,
 ): (world: IWorld) => void {
   const inputSystem = createInputSystem(map);
-  const equipmentSystem = createEquipmentSystem(inventory, items);
-  const combatSystem = createCombatSystem(map, rng);
+  const equipmentSystem = createEquipmentSystem(inventory, items, leveling);
+  const combatSystem = createCombatSystem(map, rng, leveling);
   const lootSystem = createLootSystem(map, rng, loot, items, firstUid);
   const cleanupSystem = createCleanupSystem(heroSpawn);
   return (world) => {
@@ -71,11 +75,15 @@ export function spawnHero(
   gold: number,
   items: Item[] = [],
   equipped: Worn = {},
+  progress: HeroProgress = { level: 1, xp: 0 },
 ): number {
   const eid = addEntity(world);
   addComponent(world, Player, eid);
   addComponent(world, Wallet, eid);
   Wallet.gold[eid] = gold;
+  addComponent(world, Experience, eid);
+  Experience.level[eid] = progress.level;
+  Experience.xp[eid] = progress.xp;
   Backpack.set(eid, [...items]);
   Equipped.set(eid, equipped);
   addComponent(world, CombatStats, eid);
@@ -91,7 +99,7 @@ export function spawnHero(
   Sprite.dir[eid] = 4; // S, facing the camera
   // Final stats come from the equipment system on the first step.
   Attack.min[eid] = Attack.max[eid] = HERO_ATTACK.damage;
-  Attack.level[eid] = 1;
+  Attack.level[eid] = progress.level;
   Attack.range[eid] = HERO_ATTACK.range;
   Attack.cooldown[eid] = HERO_ATTACK.cooldown;
   Health.current[eid] = Health.max[eid] = HERO_HP;
@@ -127,6 +135,8 @@ export function spawnMonster(
   Attack.cooldown[eid] = def.cooldown;
   AI.aggro[eid] = def.aggro;
   AI.leash[eid] = def.aggro * MONSTER_LEASH_FACTOR;
+  addComponent(world, XpReward, eid);
+  XpReward.xp[eid] = def.xp;
   if (gold) {
     addComponent(world, GoldDrop, eid);
     GoldDrop.chance[eid] = gold.chance;

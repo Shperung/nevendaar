@@ -1,6 +1,7 @@
 import { addComponent, defineQuery, hasComponent, removeComponent, type IWorld } from 'bitecs';
 import { ClipId, hasClip } from '../../assets/manifest';
 import { FIXED_DT } from '../../config';
+import { addXp, xpGain, type LevelingDef } from '../../gameplay/Leveling';
 import type { Rng } from '../../gameplay/Random';
 import { damageTaken, rollDamage } from '../../gameplay/StatCalc';
 import type { GameMap } from '../../map/GameMap';
@@ -10,11 +11,13 @@ import { Attack } from '../components/Attack';
 import { AttackTarget } from '../components/AttackTarget';
 import { CombatStats } from '../components/CombatStats';
 import { Dead } from '../components/Dead';
+import { Experience } from '../components/Experience';
 import { Health } from '../components/Health';
 import { MoveTarget } from '../components/MoveTarget';
 import { followPath, Path } from '../components/Path';
 import { Position } from '../components/Position';
 import { Sprite } from '../components/Sprite';
+import { XpReward } from '../components/XpReward';
 
 const attackerQuery = defineQuery([Attack]);
 const chasingQuery = defineQuery([Position, Attack, AttackTarget]);
@@ -22,9 +25,14 @@ const chasingQuery = defineQuery([Position, Attack, AttackTarget]);
 /**
  * Walks attackers up to their target, then hits it every `cooldown` seconds until it dies.
  * A target with CombatStats (the hero) takes less by armor; an attacker with them heals by life
- * steal and life on kill, never above its max.
+ * steal and life on kill, never above its max. A kill by an attacker with Experience (the hero)
+ * of a target with XpReward adds experience.
  */
-export function createCombatSystem(map: GameMap, rng: Rng): (world: IWorld) => void {
+export function createCombatSystem(
+  map: GameMap,
+  rng: Rng,
+  leveling: LevelingDef,
+): (world: IWorld) => void {
   return (world) => {
     for (const eid of attackerQuery(world)) {
       Attack.timer[eid] = Math.max(0, Attack.timer[eid] - FIXED_DT);
@@ -67,6 +75,16 @@ export function createCombatSystem(map: GameMap, rng: Rng): (world: IWorld) => v
         let heal = (dealt * CombatStats.lifeSteal[eid]) / 100;
         if (Health.current[t] <= 0) heal += CombatStats.lifeOnKill[eid];
         Health.current[eid] = Math.min(Health.max[eid], Health.current[eid] + heal);
+      }
+      if (
+        Health.current[t] <= 0 &&
+        hasComponent(world, Experience, eid) &&
+        hasComponent(world, XpReward, t)
+      ) {
+        const gain = xpGain(XpReward.xp[t], Attack.level[t], Experience.level[eid], leveling);
+        const p = addXp({ level: Experience.level[eid], xp: Experience.xp[eid] }, gain, leveling);
+        Experience.level[eid] = p.level;
+        Experience.xp[eid] = p.xp;
       }
       if (Health.current[t] <= 0 || !AttackTarget.repeat[eid]) {
         removeComponent(world, AttackTarget, eid);

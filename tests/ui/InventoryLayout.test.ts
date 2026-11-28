@@ -66,6 +66,9 @@ describe('heroStatRows', () => {
     min: 14,
     max: 18,
     armor: 15,
+    level: 5,
+    xp: 340,
+    xpNext: 1250,
     gold: 12345,
     depth: 1,
   };
@@ -80,13 +83,20 @@ describe('heroStatRows', () => {
       ['Швидкість атаки', '2.0 / с', false],
       ['Дальність атаки', '1.2 тайла', false],
       ['Швидкість руху', '4.0 тайла/с', false],
+      ['Рівень', '5', false],
+      ['Досвід', `340 / ${(1250).toLocaleString('uk-UA')}`, false],
       ['Золото', (12345).toLocaleString('uk-UA'), false],
       ['Глибина', '1', false],
     ]);
   });
 
+  it('shows a dash for experience at the max level', () => {
+    const rows = heroStatRows({ ...stats, level: 50, xp: 0, xpNext: 0 }, bare);
+    expect(rows.find((r) => r.label === 'Досвід')?.value).toBe('—');
+  });
+
   it('keeps zero life steal / life on kill rows hidden, shows them otherwise', () => {
-    expect(heroStatRows(stats, bare).length).toBe(10);
+    expect(heroStatRows(stats, bare).length).toBe(12);
     const rows = heroStatRows({ ...stats, lifeSteal: 3, lifeOnKill: 4 }, bare);
     expect(rows[3]).toEqual({ label: 'Вампіризм', value: '3 %', changed: true, hidden: false });
     expect(rows[4]).toEqual({
@@ -98,7 +108,10 @@ describe('heroStatRows', () => {
   });
 
   it('nothing is changed with nothing worn', () => {
-    const rows = heroStatRows({ ...bare, name: 'Вотан', hp: 100, gold: 0, depth: 1 }, bare);
+    const rows = heroStatRows(
+      { ...bare, name: 'Вотан', hp: 100, level: 1, xp: 0, xpNext: 50, gold: 0, depth: 1 },
+      bare,
+    );
     expect(rows.some((r) => r.changed)).toBe(false);
   });
 });

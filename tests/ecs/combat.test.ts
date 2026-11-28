@@ -5,13 +5,17 @@ import { AttackTarget } from '../../src/ecs/components/AttackTarget';
 import { CombatStats } from '../../src/ecs/components/CombatStats';
 import { Dead } from '../../src/ecs/components/Dead';
 import { Health } from '../../src/ecs/components/Health';
+import { Experience } from '../../src/ecs/components/Experience';
+import { XpReward } from '../../src/ecs/components/XpReward';
 import { createCombatSystem } from '../../src/ecs/systems/combat';
 import { createGameWorld, spawnHero, spawnMonster } from '../../src/ecs/world';
+import { parseLeveling } from '../../src/gameplay/Leveling';
 import { mulberry32 } from '../../src/gameplay/Random';
 import { parseAsciiMap } from '../../src/map/GameMap';
+import LEVELING from '../../public/assets/data/leveling.json';
 
 const MAP = parseAsciiMap(['.....', '.....', '.....', '.....', '.....']);
-const SKELETON = { level: 1, hp: 30, speed: 1, damage: 4, range: 1, cooldown: 1, aggro: 0 };
+const SKELETON = { level: 1, hp: 30, xp: 10, speed: 1, damage: 4, range: 1, cooldown: 1, aggro: 0 };
 
 function target(world: IWorld, eid: number, t: number) {
   addComponent(world, AttackTarget, eid);
@@ -21,7 +25,7 @@ function target(world: IWorld, eid: number, t: number) {
 
 function setup(monsterHp = 1000) {
   const world = createGameWorld();
-  const combat = createCombatSystem(MAP, mulberry32(1));
+  const combat = createCombatSystem(MAP, mulberry32(1), parseLeveling(LEVELING));
   const hero = spawnHero(world, 2.5, 2.5, 0);
   const monster = spawnMonster(world, 1, 3.2, 2.5, 0, { ...SKELETON, hp: monsterHp });
   // One hit per call: the cooldown timer is reset before every step.
@@ -78,5 +82,44 @@ describe('combat system', () => {
     hit(hero);
     expect(hasComponent(world, Dead, monster)).toBe(true);
     expect(Health.current[hero]).toBe(54);
+  });
+
+  it('a kill by the hero adds the monster xp', () => {
+    const { world, hero, monster, hit } = setup(5);
+    Attack.min[hero] = Attack.max[hero] = 10;
+    target(world, hero, monster);
+    hit(hero);
+    expect([Experience.level[hero], Experience.xp[hero]]).toEqual([1, 10]);
+  });
+
+  it('a big reward levels the hero up', () => {
+    const { world, hero, monster, hit } = setup(5);
+    Attack.min[hero] = Attack.max[hero] = 10;
+    XpReward.xp[monster] = 60;
+    target(world, hero, monster);
+    hit(hero);
+    expect([Experience.level[hero], Experience.xp[hero]]).toEqual([2, 10]);
+  });
+
+  it('a monster hitting the hero gives no xp', () => {
+    const { world, hero, monster, hit } = setup();
+    Health.current[hero] = 1;
+    target(world, monster, hero);
+    hit(monster);
+    expect(hasComponent(world, Dead, hero)).toBe(true);
+    expect(Experience.xp[hero]).toBe(0);
+  });
+
+  it('the hero still gets xp when both die in the same step', () => {
+    const { world, hero, monster, hit } = setup(5);
+    Attack.min[hero] = Attack.max[hero] = 10;
+    Health.current[hero] = 1;
+    target(world, monster, hero);
+    target(world, hero, monster);
+    Attack.timer[monster] = 0;
+    hit(hero);
+    expect(hasComponent(world, Dead, hero)).toBe(true);
+    expect(hasComponent(world, Dead, monster)).toBe(true);
+    expect(Experience.xp[hero]).toBe(10);
   });
 });

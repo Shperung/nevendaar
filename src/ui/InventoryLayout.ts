@@ -28,10 +28,16 @@ export function cardPosition(
   return { x: Math.max(0, x), y: Math.max(0, y) };
 }
 
-/** Hero panel data: the final stats (StatCalc) plus name, current health, gold and depth. */
+/**
+ * Hero panel data: the final stats (StatCalc) plus name, current health, level, experience within
+ * the level and to the next one (0 at the max level), gold and depth.
+ */
 export interface HeroStats extends HeroStatBlock {
   name: string;
   hp: number;
+  level: number;
+  xp: number;
+  xpNext: number;
   gold: number;
   depth: number;
 }
@@ -66,6 +72,7 @@ export function heroStatRows(s: HeroStats, bare: HeroStatBlock): StatRow[] {
     changed: f(s) !== f(bare),
     hidden,
   });
+  const num = (v: number) => v.toLocaleString('uk-UA');
   const plain = (label: string, value: string): StatRow => ({
     label,
     value,
@@ -81,7 +88,9 @@ export function heroStatRows(s: HeroStats, bare: HeroStatBlock): StatRow[] {
     row('Швидкість атаки', fmt.attackSpeed),
     row('Дальність атаки', fmt.range),
     row('Швидкість руху', fmt.speed),
-    plain('Золото', s.gold.toLocaleString('uk-UA')),
+    plain('Рівень', String(s.level)),
+    plain('Досвід', s.xpNext > 0 ? `${num(s.xp)} / ${num(s.xpNext)}` : '—'),
+    plain('Золото', num(s.gold)),
     plain('Глибина', String(s.depth)),
   ];
 }

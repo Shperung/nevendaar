@@ -7,6 +7,8 @@ import {
   medallionLook,
   PANEL_BLOCKS,
   panelLayout,
+  xpFraction,
+  xpHint,
 } from '../../src/ui/PanelLayout';
 
 describe('panelLayout', () => {
@@ -128,5 +130,25 @@ describe('healthFraction', () => {
     expect(healthFraction(10, 0)).toBe(0);
     expect(healthFraction(120, 100)).toBe(1);
     expect(healthFraction(-5, 100)).toBe(0);
+  });
+});
+
+describe('xpFraction / xpHint', () => {
+  it('fills the bar in [0, 1]', () => {
+    expect(xpFraction(340, 1250)).toBeCloseTo(0.272);
+    expect(xpFraction(0, 50)).toBe(0);
+    expect(xpFraction(60, 50)).toBe(1);
+    expect(xpFraction(5, 0)).toBe(0);
+  });
+
+  it('shows the numbers and the floored percent', () => {
+    const n = (v: number) => v.toLocaleString('uk-UA');
+    expect(xpHint(5, 340, 1250, 50)).toBe(`Досвід: 340 / ${n(1250)} (27%)`);
+    expect(n(1250)).toMatch(/^1\s250$/);
+    expect(xpHint(1, 49, 50, 50)).toBe('Досвід: 49 / 50 (98%)');
+  });
+
+  it('says max level at the cap', () => {
+    expect(xpHint(50, 0, 0, 50)).toBe('Максимальний рівень');
   });
 });

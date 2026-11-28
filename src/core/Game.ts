@@ -7,6 +7,7 @@ import { Backpack } from '../ecs/components/Backpack';
 import { CombatStats } from '../ecs/components/CombatStats';
 import { Dead } from '../ecs/components/Dead';
 import { Equipped } from '../ecs/components/Equipped';
+import { Experience } from '../ecs/components/Experience';
 import { Health } from '../ecs/components/Health';
 import { Position } from '../ecs/components/Position';
 import { Speed } from '../ecs/components/Speed';
@@ -17,6 +18,7 @@ import { createRenderSystem, drawMap } from '../ecs/systems/render';
 import type { Equipped as Worn } from '../gameplay/Equipment';
 import type { InventoryDef } from '../gameplay/Inventory';
 import type { Item, ItemData } from '../gameplay/Items';
+import { levelBase, xpToNext, type HeroProgress, type LevelingDef } from '../gameplay/Leveling';
 import type { LootTable } from '../gameplay/Loot';
 import type { MonsterDef } from '../gameplay/Monster';
 import { mulberry32 } from '../gameplay/Random';
@@ -31,6 +33,7 @@ import { Hud, toggleFullscreen } from '../ui/Hud';
 import type { HeroStats } from '../ui/InventoryLayout';
 import { InventoryWindow } from '../ui/InventoryWindow';
 import { itemName, RARITY_GLOW } from '../ui/ItemText';
+import { LevelUpFx } from '../ui/LevelUpFx';
 import { Minimap } from '../ui/Minimap';
 import { Tooltip } from '../ui/Tooltip';
 import { Camera } from './Camera';
@@ -44,10 +47,12 @@ export class Game {
     private readonly loot: LootTable,
     private readonly inventory: InventoryDef,
     private readonly itemData: ItemData,
+    private readonly leveling: LevelingDef,
     private readonly storage: Storage,
     private readonly startGold: number,
     private readonly startItems: Item[],
     private readonly startEquipped: Worn,
+    private readonly startHero: HeroProgress,
   ) {}
 
   start(): void {
@@ -65,6 +70,7 @@ export class Game {
       this.itemData,
       firstUid,
       this.inventory,
+      this.leveling,
     );
 
     const worldLayer = new Container({ sortableChildren: true });
@@ -111,6 +117,7 @@ export class Game {
       this.startGold,
       this.startItems,
       this.startEquipped,
+      this.startHero,
     );
     const packs = floorPacks(
       TEST_MAP,
@@ -139,11 +146,19 @@ export class Game {
     inventoryWindow.setItems(backpack, equipped, this.itemData);
     // The equipment system applies the move on the next fixed step (AGENTS.md §4).
     inventoryWindow.onMove = (uid, to) => Input.equip.push({ uid, to });
-    const bare = compute(HERO_BASE, [], this.itemData);
+    // The hero with nothing worn at the current level: only equipment marks a stat as changed.
+    const bareAt = (level: number) =>
+      compute(levelBase(HERO_BASE, level, this.leveling), [], this.itemData);
+    let bare = bareAt(this.startHero.level);
+    const xpNext = (level: number) =>
+      level >= this.leveling.maxLevel ? 0 : xpToNext(level, this.leveling);
     const heroStats = (): HeroStats => ({
       name: HERO_NAME,
       hp: Health.current[hero],
       maxHp: Health.max[hero],
+      level: Experience.level[hero],
+      xp: Experience.xp[hero],
+      xpNext: xpNext(Experience.level[hero]),
       min: Attack.min[hero],
       max: Attack.max[hero],
       armor: CombatStats.armor[hero],
@@ -182,6 +197,8 @@ export class Game {
     hud.layout(app.screen.width, app.screen.height);
     findLog.layout(app.screen.height);
     let savedGold = this.startGold;
+    let saved = { ...this.startHero };
+    const effects: LevelUpFx[] = [];
     // Every uid the hero owns: a backpack entry not in here is a new find (unequipping is not).
     const known = new Set([...backpack, ...Object.values(equipped)].map((i) => i.uid));
     let packLength = backpack.length;
@@ -217,7 +234,32 @@ export class Game {
       Input.pointer = { x: p.x, y: p.y };
 
       const gold = Wallet.gold[hero];
-      hud.update({ gold, hp: Health.current[hero], maxHp: Health.max[hero] });
+      const level = Experience.level[hero];
+      const xp = Experience.xp[hero];
+      if (level !== saved.level || xp !== saved.xp) {
+        if (level > saved.level) {
+          bare = bareAt(level);
+          hud.flashLevelUp();
+          const fx = new LevelUpFx();
+          worldLayer.addChild(fx);
+          effects.push(fx);
+          findLog.push(`Досягнуто ${level} рівня`, 0xf0dca0);
+        }
+        saved = { level, xp };
+        void this.storage.saveHero(saved);
+      }
+      for (let i = effects.length - 1; i >= 0; i--) {
+        if (!effects[i].update(ticker.deltaMS, heroScreen(alpha))) effects.splice(i, 1);
+      }
+      hud.update({
+        gold,
+        hp: Health.current[hero],
+        maxHp: Health.max[hero],
+        level,
+        xp,
+        xpNext: xpNext(level),
+        maxLevel: this.leveling.maxLevel,
+      });
       minimap.update(hero);
       if (inventoryWindow.isOpen) inventoryWindow.update(heroStats(), bare);
       if (gold !== savedGold) {

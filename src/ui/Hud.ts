@@ -13,7 +13,15 @@ import {
 import { uiAlias } from '../assets/manifest';
 import { DEPTH, HERO_NAME, MINIMAP, PANEL_W, UI_ART_SCALE } from '../config';
 import { Medallion, type MedallionOptions } from './Medallion';
-import { bandYs, healthFraction, panelLayout, PANEL_BLOCKS, type BlockName } from './PanelLayout';
+import {
+  bandYs,
+  healthFraction,
+  panelLayout,
+  PANEL_BLOCKS,
+  xpFraction,
+  xpHint,
+  type BlockName,
+} from './PanelLayout';
 import type { Tooltip } from './Tooltip';
 
 const INK = 0x2a1e12;
@@ -23,7 +31,12 @@ const MINIMAP_X = (PANEL_W - MINIMAP.w) / 2;
 const MINIMAP_Y = 10;
 const PORTRAIT = { x: 14, y: 18, size: 76 };
 const PARCHMENT = { x: 100, y: 16, w: 90, h: 80 };
+/** Experience bar inside the parchment, relative to its top-left corner. */
+const XP_BAR = { x: 12, y: 59, w: 66, h: 5 };
 const GEM_R = 30;
+/** Level-up glow of the gem and the experience bar (ms). */
+const FLASH_MS = 900;
+const FLASH_COLOR = 0xffe2a0;
 const RING = { cx: 100, cy: 88, orbit: 62, slot: 19 };
 /** Half height of panel_band and the 9-slice caps of panel_niche (file px; the art is 2×). */
 const BAND_HALF = 7;
@@ -44,7 +57,7 @@ export function toggleFullscreen(): void {
   p.catch(() => undefined);
 }
 
-/** Opaque right side panel: minimap, portrait with name / health / gold, health gem and buttons. */
+/** Opaque right side panel: minimap, portrait with name / level / health / experience / gold, health gem and buttons. */
 export class Hud extends Container {
   /** Panel width on screen (screen pixels). */
   panelWidth = 0;
@@ -71,11 +84,16 @@ export class Hud extends Container {
   private readonly texts: Text[] = [];
   private readonly hpText = this.text('', 12, INK, true);
   private readonly goldText = this.text('', 12, INK, true);
+  private readonly levelText = this.text('', 10, INK);
   private readonly liquid = new Graphics();
+  private readonly xpFill = new Graphics();
+  private readonly gemFlash = new Graphics({ blendMode: 'add', alpha: 0 });
+  private readonly xpFlash = new Graphics({ blendMode: 'add', alpha: 0 });
+  private flashAt = -Infinity;
   private readonly fullscreen: Medallion;
   /** Inventory toggle; shown pressed while the window is open. */
   readonly inventory: Medallion;
-  private shown = { gold: -1, hp: -1, maxHp: -1 };
+  private shown = { gold: -1, hp: -1, maxHp: -1, level: -1, xp: -1, xpNext: -1, maxLevel: -1 };
 
   constructor(
     private readonly tooltip: Tooltip,
@@ -128,10 +146,34 @@ export class Hud extends Container {
     for (const t of this.texts) t.resolution = window.devicePixelRatio * l.scale;
   }
 
-  /** Redraws texts and the gem only when the values changed. */
-  update(v: { gold: number; hp: number; maxHp: number }): void {
+  /** Redraws texts, the gem and the experience bar only when the values changed. */
+  update(v: {
+    gold: number;
+    hp: number;
+    maxHp: number;
+    level: number;
+    xp: number;
+    xpNext: number;
+    maxLevel: number;
+  }): void {
     const s = this.shown;
+    const flash = Math.max(0, 1 - (performance.now() - this.flashAt) / FLASH_MS);
+    this.gemFlash.alpha = this.xpFlash.alpha = flash * 0.6;
     if (v.gold !== s.gold) this.goldText.text = String(v.gold);
+    if (v.level !== s.level) this.levelText.text = `Рівень ${v.level}`;
+    if (v.xp !== s.xp || v.xpNext !== s.xpNext || v.level !== s.level) {
+      const { x, y, w, h } = XP_BAR;
+      const f = xpFraction(v.xp, v.xpNext);
+      this.xpFill.clear();
+      if (f > 0) {
+        const p = PARCHMENT;
+        this.xpFill
+          .rect(p.x + x, p.y + y, w * f, h)
+          .fill(0xb07a28)
+          .rect(p.x + x, p.y + y, w * f, 1)
+          .fill(0xe0a848);
+      }
+    }
     if (v.hp !== s.hp || v.maxHp !== s.maxHp) {
       this.hpText.text = `${Math.ceil(v.hp)} / ${v.maxHp}`;
       const f = healthFraction(v.hp, v.maxHp);
@@ -146,6 +188,11 @@ export class Hud extends Container {
       }
     }
     this.shown = { ...v };
+  }
+
+  /** Short glow of the health gem and the experience bar; fades out in update(). */
+  flashLevelUp(): void {
+    this.flashAt = performance.now();
   }
 
   private text(text: string, size: number, fill: number, bold = false): Text {
@@ -241,21 +288,43 @@ export class Hud extends Container {
 
     const p = PARCHMENT;
     const line = new Graphics()
-      .rect(p.x + 8, p.y + 22, p.w - 16, 1)
+      .rect(p.x + 8, p.y + 30, p.w - 16, 1)
       .fill({ color: INK, alpha: 0.4 });
 
     const name = this.text(HERO_NAME, 12, INK, true);
     name.anchor.set(0.5, 0);
-    name.position.set(p.x + p.w / 2, p.y + 5);
+    name.position.set(p.x + p.w / 2, p.y + 3);
+    this.levelText.anchor.set(0.5, 0);
+    this.levelText.position.set(p.x + p.w / 2, p.y + 17);
     const hpLabel = this.text("Здоров'я", 10, INK);
-    hpLabel.position.set(p.x + 8, p.y + 27);
-    this.hpText.position.set(p.x + 8, p.y + 39);
+    hpLabel.position.set(p.x + 8, p.y + 32);
+    this.hpText.position.set(p.x + 8, p.y + 43);
     const coin = new Graphics()
-      .circle(p.x + 15, p.y + 66, 6)
+      .circle(p.x + 15, p.y + 71, 5)
       .fill(0xd4a017)
       .stroke({ color: 0x7a5a00, width: 1.5 });
     this.goldText.anchor.set(0, 0.5);
-    this.goldText.position.set(p.x + 26, p.y + 66);
+    this.goldText.position.set(p.x + 26, p.y + 71);
+
+    const bar = new Container({ eventMode: 'static' });
+    const b = XP_BAR;
+    bar.hitArea = new Rectangle(p.x + b.x, p.y + b.y - 4, b.w, b.h + 8);
+    const frame = new Graphics()
+      .rect(p.x + b.x - 1, p.y + b.y - 1, b.w + 2, b.h + 2)
+      .fill(0x1e160c)
+      .stroke({ color: 0x5a4220, width: 1, alignment: 1 });
+    this.xpFlash.rect(p.x + b.x, p.y + b.y, b.w, b.h).fill(FLASH_COLOR);
+    bar.addChild(frame, this.xpFill, this.xpFlash);
+    bar.on('pointerover', () => {
+      const s = this.shown;
+      const r = bar.getBounds();
+      this.tooltip.show(
+        [xpHint(s.level, s.xp, s.xpNext, s.maxLevel)],
+        this.tooltip.edge,
+        r.y + r.height / 2,
+      );
+    });
+    bar.on('pointerout', () => this.tooltip.hide());
 
     this.blocks.portrait.addChild(
       back,
@@ -265,8 +334,10 @@ export class Hud extends Container {
       art('parchment', p.x, p.y),
       line,
       name,
+      this.levelText,
       hpLabel,
       this.hpText,
+      bar,
       coin,
       this.goldText,
     );
@@ -313,7 +384,8 @@ export class Hud extends Container {
     const mount = art('gem_mount');
     mount.anchor.set(0.5);
     const shine = new Graphics().ellipse(-8, -15, 12, 6).fill({ color: 0xffffff, alpha: 0.22 });
-    gem.addChild(glass, this.liquid, glassMask, mount, shine);
+    this.gemFlash.circle(0, 0, GEM_R).fill(FLASH_COLOR);
+    gem.addChild(glass, this.liquid, glassMask, this.gemFlash, mount, shine);
     gem.on('pointerover', () => {
       const b = gem.getBounds();
       this.tooltip.show(

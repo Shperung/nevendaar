@@ -22,7 +22,7 @@ const LOOT = {
   monsters: {},
 };
 const DATA = parseItemData(ITEMS, AFFIXES);
-const DEF = { level: 2, hp: 10, speed: 1, damage: 1, range: 1, cooldown: 1, aggro: 0 };
+const DEF = { level: 2, hp: 10, xp: 15, speed: 1, damage: 1, range: 1, cooldown: 1, aggro: 0 };
 const item = (uid: number): Item => ({
   uid,
   base: 'rusted_helm',
