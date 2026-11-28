@@ -1,6 +1,62 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../../src/gameplay/Random';
-import { floorPacks, isWalkable, obstacleClusters, parseAsciiMap } from '../../src/map/GameMap';
+import {
+  besideTile,
+  blockTile,
+  floorPacks,
+  isWalkable,
+  obstacleClusters,
+  parseAsciiMap,
+} from '../../src/map/GameMap';
+import { findPath } from '../../src/map/Pathfinder';
+
+describe('parseAsciiMap', () => {
+  it('without a legend blocks only # and has no sets', () => {
+    const map = parseAsciiMap(['#.~', 'T.o']);
+    expect(map.grid).toEqual([
+      [1, 0, 0],
+      [0, 0, 0],
+    ]);
+    expect(map.sets).toBeUndefined();
+  });
+
+  it('with a legend blocks only its characters and records their sets', () => {
+    const map = parseAsciiMap(['#.~N', 'oWPS'], { '#': 'rocks', '~': 'water' });
+    expect(map.grid).toEqual([
+      [1, 0, 1, 0],
+      [0, 0, 0, 0],
+    ]);
+    expect(map.sets).toEqual([
+      ['rocks', null, 'water', null],
+      [null, null, null, null],
+    ]);
+  });
+});
+
+describe('besideTile', () => {
+  it('returns the first walkable neighbor in order, skipping blocked ones', () => {
+    const map = parseAsciiMap(['...', '...', '...']);
+    expect(besideTile(map, { x: 1.5, y: 1.5 })).toEqual({ x: 1.5, y: 0.5 });
+    const walled = parseAsciiMap(['.##', '.##', '...']);
+    expect(besideTile(walled, { x: 1.2, y: 1.7 })).toEqual({ x: 1.5, y: 2.5 });
+  });
+
+  it('is null when every neighbor is blocked', () => {
+    expect(besideTile(parseAsciiMap(['###', '#.#', '###']), { x: 1.5, y: 1.5 })).toBeNull();
+  });
+});
+
+describe('blockTile', () => {
+  it('makes the tile unwalkable for isWalkable and findPath', () => {
+    const map = parseAsciiMap(['...', '...', '...']);
+    expect(findPath(map, { x: 0.5, y: 0.5 }, { x: 1.5, y: 1.5 })).not.toBeNull();
+    blockTile(map, { x: 1.5, y: 1.5 });
+    expect(isWalkable(map, 1, 1)).toBe(false);
+    expect(findPath(map, { x: 0.5, y: 0.5 }, { x: 1.5, y: 1.5 })).toBeNull();
+    const path = findPath(map, { x: 0.5, y: 1.5 }, { x: 2.5, y: 1.5 }) ?? [];
+    expect(path.some((p) => Math.floor(p.x) === 1 && Math.floor(p.y) === 1)).toBe(false);
+  });
+});
 
 describe('obstacleClusters', () => {
   it('groups edge-connected blocked tiles, not diagonal ones', () => {

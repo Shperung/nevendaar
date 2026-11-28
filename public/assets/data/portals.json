@@ -1,0 +1,6 @@
+{
+  "castTime": 3,
+  "enterRadius": 0.8,
+  "fade": 0.4,
+  "interruptOnDamage": true
+}

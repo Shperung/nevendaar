@@ -3,12 +3,20 @@ export interface GameMap {
   height: number;
   /** grid[ty][tx]: 0 = walkable, 1 = blocked. */
   grid: number[][];
+  /** sets[ty][tx]: fixed biome obstacle set of a blocked tile (null elsewhere); absent = picked by cluster. */
+  sets?: (string | null)[][];
 }
 
-/** Builds a map from ASCII rows: '#' = obstacle, anything else = floor. */
-export function parseAsciiMap(rows: string[]): GameMap {
-  const grid = rows.map((row) => [...row].map((c) => (c === '#' ? 1 : 0)));
-  return { width: grid[0]?.length ?? 0, height: grid.length, grid };
+/**
+ * Builds a map from ASCII rows. Without a legend '#' = obstacle, anything else = floor; with one only
+ * the legend's characters are obstacles, each with the obstacle set it names.
+ */
+export function parseAsciiMap(rows: string[], legend?: Record<string, string>): GameMap {
+  const blocked = (c: string) => (legend ? Object.hasOwn(legend, c) : c === '#');
+  const grid = rows.map((row) => [...row].map((c) => (blocked(c) ? 1 : 0)));
+  const map: GameMap = { width: grid[0]?.length ?? 0, height: grid.length, grid };
+  if (legend) map.sets = rows.map((row) => [...row].map((c) => legend[c] ?? null));
+  return map;
 }
 
 export function isWalkable(map: GameMap, tx: number, ty: number): boolean {
@@ -18,6 +26,34 @@ export function isWalkable(map: GameMap, tx: number, ty: number): boolean {
 export interface Tile {
   x: number;
   y: number;
+}
+
+/** Neighbor order of besideTile: edge neighbors from the north clockwise, then diagonals. */
+const BESIDE = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+  [-1, -1],
+];
+
+/** Center of the first walkable neighbor of the tile under `tile` (in BESIDE order), or null. */
+export function besideTile(map: GameMap, tile: Tile): Tile | null {
+  const tx = Math.floor(tile.x);
+  const ty = Math.floor(tile.y);
+  for (const [dx, dy] of BESIDE) {
+    if (isWalkable(map, tx + dx, ty + dy)) return { x: tx + dx + 0.5, y: ty + dy + 0.5 };
+  }
+  return null;
+}
+
+/** Makes the tile under `tile` an obstacle (pathfinding reads the grid on every search). */
+export function blockTile(map: GameMap, tile: Tile): void {
+  const row = map.grid[Math.floor(tile.y)];
+  if (row && Math.floor(tile.x) in row) row[Math.floor(tile.x)] = 1;
 }
 
 export interface PackOptions {

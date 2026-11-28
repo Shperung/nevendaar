@@ -30,7 +30,7 @@ export function cardPosition(
 
 /**
  * Hero panel data: the final stats (StatCalc) plus name, current health, level, experience within
- * the level and to the next one (0 at the max level), gold and depth.
+ * the level and to the next one (0 at the max level), gold and depth (null in the town).
  */
 export interface HeroStats extends HeroStatBlock {
   name: string;
@@ -39,7 +39,7 @@ export interface HeroStats extends HeroStatBlock {
   xp: number;
   xpNext: number;
   gold: number;
-  depth: number;
+  depth: number | null;
 }
 
 export interface StatRow {
@@ -91,7 +91,7 @@ export function heroStatRows(s: HeroStats, bare: HeroStatBlock): StatRow[] {
     plain('Рівень', String(s.level)),
     plain('Досвід', s.xpNext > 0 ? `${num(s.xp)} / ${num(s.xpNext)}` : '—'),
     plain('Золото', num(s.gold)),
-    plain('Глибина', String(s.depth)),
+    plain('Глибина', s.depth === null ? '—' : String(s.depth)),
   ];
 }
 

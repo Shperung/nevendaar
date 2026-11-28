@@ -15,6 +15,8 @@ export const MIN_HIT = 1;
 /** Hero name and dungeon depth shown by the HUD and the inventory window (no dungeon yet). */
 export const HERO_NAME = 'Вотан';
 export const DEPTH = 1;
+/** How long an interrupted town portal ring flashes red (seconds). */
+export const CAST_FAIL_FLASH = 0.5;
 /** Monsters stop chasing once the hero is this many times their aggro range away. */
 export const MONSTER_LEASH_FACTOR = 2;
 /** On-screen unit height in pixels; also the click hit box height (width is half of it). */

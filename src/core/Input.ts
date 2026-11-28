@@ -10,4 +10,6 @@ export const Input = {
   overPanel: false,
   /** Equipment moves from the inventory window: artifact uid → slot id, 'pack' or 'auto'. */
   equip: [] as { uid: number; to: string }[],
+  /** Town portal requested (T or the panel medallion); the portal system starts or cancels the cast. */
+  portal: false,
 };

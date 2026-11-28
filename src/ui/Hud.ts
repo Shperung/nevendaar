@@ -93,12 +93,16 @@ export class Hud extends Container {
   private readonly fullscreen: Medallion;
   /** Inventory toggle; shown pressed while the window is open. */
   readonly inventory: Medallion;
+  /** Town portal cast; disabled on a safe map. */
+  readonly portal: Medallion;
+  private readonly depthText = this.text(String(DEPTH), 13, INK, true);
   private shown = { gold: -1, hp: -1, maxHp: -1, level: -1, xp: -1, xpNext: -1, maxLevel: -1 };
 
   constructor(
     private readonly tooltip: Tooltip,
     portrait: Texture,
     onInventory: () => void,
+    onPortal: () => void,
   ) {
     super({ eventMode: 'static' });
     this.edges[1].scale.x = -UI_ART_SCALE;
@@ -125,6 +129,15 @@ export class Hud extends Container {
     });
     this.drawCrown();
     this.drawMinimapFrame();
+    // Mirrors the big map medallion on the other side of the minimap.
+    this.portal = this.medallion('minimap', 170, 148, {
+      icon: 'portal',
+      size: 11,
+      title: 'Портал у місто',
+      hotkey: 'T',
+      note: 'Канал 3 с; шкода чи наказ перериває',
+      onPress: onPortal,
+    });
     this.inventory = this.drawRow(onInventory);
     this.drawPortrait(portrait);
     this.drawDepth();
@@ -188,6 +201,11 @@ export class Hud extends Container {
       }
     }
     this.shown = { ...v };
+  }
+
+  /** Depth plaque text: the dungeon depth, «—» in the town. */
+  setDepth(text: string): void {
+    this.depthText.text = text;
   }
 
   /** Short glow of the health gem and the experience bar; fades out in update(). */
@@ -344,10 +362,9 @@ export class Hud extends Container {
   }
 
   private drawDepth(): void {
-    const depth = this.text(String(DEPTH), 13, INK, true);
-    depth.anchor.set(0.5);
-    depth.position.set(100, 16);
-    this.blocks.depth.addChild(art('panel_depth'), depth);
+    this.depthText.anchor.set(0.5);
+    this.depthText.position.set(100, 16);
+    this.blocks.depth.addChild(art('panel_depth'), this.depthText);
   }
 
   private drawRing(): void {

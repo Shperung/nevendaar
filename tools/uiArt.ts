@@ -69,6 +69,7 @@ const ICONS = [
   'compass',
   'flask',
   'sword',
+  'portal',
 ];
 
 const ASSETS: Asset[] = [

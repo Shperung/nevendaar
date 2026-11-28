@@ -14,5 +14,28 @@
         { "texture": "snow/tree_2.png", "width": 120, "anchorY": 0.95 }
       ]
     }
+  },
+  "vale": {
+    "ground": { "texture": "vale/ground.jpg", "tint": "#ffffff" },
+    "obstacles": {
+      "rocks": [
+        { "texture": "vale/crag_0.png", "width": 190, "anchorY": 0.92 },
+        { "texture": "vale/crag_1.png", "width": 180, "anchorY": 0.92 },
+        { "texture": "vale/crag_2.png", "width": 185, "anchorY": 0.92 },
+        { "texture": "vale/crag_3.png", "width": 195, "anchorY": 0.92 }
+      ],
+      "forest": [
+        { "texture": "vale/tree_0.png", "width": 140, "anchorY": 0.95 },
+        { "texture": "vale/tree_1.png", "width": 135, "anchorY": 0.95 },
+        { "texture": "vale/tree_2.png", "width": 130, "anchorY": 0.95 },
+        { "texture": "vale/bush_0.png", "width": 100, "anchorY": 0.9 },
+        { "texture": "vale/bush_1.png", "width": 95, "anchorY": 0.9 }
+      ],
+      "water": [
+        { "texture": "vale/water_0.png", "width": 150, "anchorY": 0.5 },
+        { "texture": "vale/water_1.png", "width": 150, "anchorY": 0.5 },
+        { "texture": "vale/water_2.png", "width": 150, "anchorY": 0.5 }
+      ]
+    }
   }
 }

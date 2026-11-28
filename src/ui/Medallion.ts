@@ -15,7 +15,8 @@ export type IconName =
   | 'scroll'
   | 'compass'
   | 'flask'
-  | 'sword';
+  | 'sword'
+  | 'portal';
 
 /** On-screen icon side as a fraction of the medallion radius (≈ the inner disc with the file's margins). */
 const ICON_SCALE = 1.3;
@@ -50,6 +51,9 @@ export class Medallion extends Container {
   private hover = false;
   private pressed = false;
   private active = false;
+  /** Temporarily unavailable working button: dimmed, presses ignored, `disabledNote` tooltip. */
+  private disabled = false;
+  private disabledNote?: string;
 
   constructor(
     private readonly o: MedallionOptions,
@@ -96,7 +100,7 @@ export class Medallion extends Container {
       if (o.indicator) return;
       this.pressed = true;
       this.refresh();
-      if (!o.stub) o.onPress?.();
+      if (!o.stub && !this.disabled) o.onPress?.();
     });
     const release = () => {
       this.pressed = false;
@@ -124,10 +128,19 @@ export class Medallion extends Container {
     if (this.hover) this.showTip();
   }
 
+  setDisabled(on: boolean, note?: string): void {
+    this.disabled = on;
+    this.disabledNote = note;
+    this.icon.alpha = on || this.o.stub ? 0.45 : 1;
+    this.cursor = on || !this.o.onPress || this.o.stub ? 'default' : 'pointer';
+    this.refresh();
+    if (this.hover) this.showTip();
+  }
+
   private showTip(): void {
     const { title, hotkey, note, stub } = this.o;
     const first = hotkey ? `${title} (${hotkey})` : title;
-    const second = stub ? 'Ще недоступно' : note;
+    const second = stub ? 'Ще недоступно' : this.disabled ? this.disabledNote : note;
     const b = this.getBounds();
     this.tooltip.show(second ? [first, second] : [first], this.tooltip.edge, b.y + b.height / 2);
   }
@@ -135,10 +148,10 @@ export class Medallion extends Container {
   /** Base texture for the state; "pushed in" also shifts the face 1 px down. */
   private refresh(): void {
     const { stub, indicator } = this.o;
-    const { hover, pressed, active } = this;
+    const { hover, pressed, active, disabled } = this;
     this.base.texture = tex(
-      `medallion_${medallionLook({ hover, pressed, stub, indicator, active })}`,
+      `medallion_${medallionLook({ hover, pressed, stub, indicator, active, disabled })}`,
     );
-    this.face.y = (pressed || active) && !indicator ? 1 : 0;
+    this.face.y = (pressed || active) && !indicator && !disabled ? 1 : 0;
   }
 }

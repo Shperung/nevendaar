@@ -56,7 +56,7 @@ export type MedallionLook = 'normal' | 'hover' | 'pressed' | 'disabled';
 
 /**
  * Medallion texture for its state. A pressed stub only shifts, so it never looks like it fired;
- * an active toggle (its window is open) stays pressed.
+ * an active toggle (its window is open) stays pressed; a disabled button never reacts.
  */
 export function medallionLook(s: {
   hover: boolean;
@@ -64,7 +64,9 @@ export function medallionLook(s: {
   stub?: boolean;
   indicator?: boolean;
   active?: boolean;
+  disabled?: boolean;
 }): MedallionLook {
+  if (s.disabled) return 'disabled';
   if (s.indicator) return 'normal';
   if (s.stub) return s.hover || s.pressed ? 'hover' : 'disabled';
   if (s.pressed || s.active) return 'pressed';

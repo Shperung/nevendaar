@@ -1,20 +1,21 @@
 import { hasComponent } from 'bitecs';
 import { Application, Assets, Container, Point, Rectangle, type Texture } from 'pixi.js';
-import { ClipId, CLIPS, frameAlias, UnitId, UNITS } from '../assets/manifest';
-import { DEPTH, FIXED_DT, HERO_NAME, MONSTER_PACKS, MONSTER_SPAWN_CLEARANCE } from '../config';
+import { ClipId, CLIPS, frameAlias, UnitId } from '../assets/manifest';
+import { DEPTH, FIXED_DT, HERO_NAME } from '../config';
 import { Attack } from '../ecs/components/Attack';
 import { Backpack } from '../ecs/components/Backpack';
 import { CombatStats } from '../ecs/components/CombatStats';
 import { Dead } from '../ecs/components/Dead';
 import { Equipped } from '../ecs/components/Equipped';
 import { Experience } from '../ecs/components/Experience';
+import { GateKind } from '../ecs/components/Gate';
 import { Health } from '../ecs/components/Health';
 import { Position } from '../ecs/components/Position';
 import { Speed } from '../ecs/components/Speed';
 import { Wallet } from '../ecs/components/Wallet';
-import { createGameWorld, createStep, spawnHero, spawnMonster } from '../ecs/world';
+import { Events } from '../ecs/events';
+import { spawnGate, syncHero } from '../ecs/world';
 import { HERO_BASE } from '../ecs/systems/equipment';
-import { createRenderSystem, drawMap } from '../ecs/systems/render';
 import type { Equipped as Worn } from '../gameplay/Equipment';
 import type { InventoryDef } from '../gameplay/Inventory';
 import type { Item, ItemData } from '../gameplay/Items';
@@ -23,26 +24,39 @@ import type { LootTable } from '../gameplay/Loot';
 import type { MonsterDef } from '../gameplay/Monster';
 import { mulberry32 } from '../gameplay/Random';
 import { compute } from '../gameplay/StatCalc';
+import {
+  resolveTravel,
+  type MapPoints,
+  type PortalDef,
+  type TravelEvent,
+  type TravelState,
+} from '../gameplay/Travel';
 import type { Biome } from '../map/Biome';
-import { floorPacks } from '../map/GameMap';
 import { toScreen } from '../map/IsoMath';
-import { TEST_MAP, TEST_MAP_SPAWN } from '../map/testMap';
+import type { MapDef, MapId } from '../map/Maps';
 import type { Storage } from '../save/Storage';
+import { Fade } from '../ui/Fade';
 import { FindLog } from '../ui/FindLog';
 import { Hud, toggleFullscreen } from '../ui/Hud';
 import type { HeroStats } from '../ui/InventoryLayout';
 import { InventoryWindow } from '../ui/InventoryWindow';
 import { itemName, RARITY_GLOW } from '../ui/ItemText';
 import { LevelUpFx } from '../ui/LevelUpFx';
-import { Minimap } from '../ui/Minimap';
 import { Tooltip } from '../ui/Tooltip';
 import { Camera } from './Camera';
 import { Input } from './Input';
+import { closePortals, createLocation, refreshMarks, type Location } from './Location';
+
+const NO_PORTAL = 'Тут портал не потрібен';
+const LOG_PLACE = 0xbff4ee;
+const LOG_DENIED = 0xc8c0a8;
 
 export class Game {
   constructor(
     private readonly app: Application,
-    private readonly biome: Biome,
+    private readonly biomes: Record<string, Biome>,
+    private readonly maps: Record<MapId, MapDef>,
+    private readonly portals: PortalDef,
     private readonly monsterDefs: Record<string, MonsterDef>,
     private readonly loot: LootTable,
     private readonly inventory: InventoryDef,
@@ -56,30 +70,61 @@ export class Game {
   ) {}
 
   start(): void {
-    const { app } = this;
-    const world = createGameWorld();
+    const { app, maps } = this;
     // New seed every run until it is kept in the save (AGENTS.md §4).
     const rng = mulberry32((Math.random() * 2 ** 32) >>> 0);
     const startAll = [...this.startItems, ...Object.values(this.startEquipped)];
     const firstUid = startAll.reduce((m, i) => Math.max(m, i.uid), 0) + 1;
-    const step = createStep(
-      TEST_MAP,
-      TEST_MAP_SPAWN,
-      rng,
-      this.loot,
-      this.itemData,
-      firstUid,
-      this.inventory,
-      this.leveling,
-    );
 
-    const worldLayer = new Container({ sortableChildren: true });
+    // Camera moves this layer; each location has its own sorted layer inside it.
+    const worldLayer = new Container();
     app.stage.addChild(worldLayer);
+    const make = (id: MapId, dest: MapId): Location =>
+      createLocation({
+        id,
+        def: maps[id],
+        biome: this.biomes[maps[id].biome],
+        dest: maps[dest].name,
+        renderer: app.renderer,
+        rng,
+        loot: this.loot,
+        itemData: this.itemData,
+        firstUid,
+        inventory: this.inventory,
+        leveling: this.leveling,
+        portals: this.portals,
+        monsterDefs: this.monsterDefs,
+        hero: {
+          gold: this.startGold,
+          items: this.startItems,
+          equipped: this.startEquipped,
+          progress: this.startHero,
+        },
+      });
+    const locations: Record<MapId, Location> = {
+      town: make('town', 'wilds'),
+      wilds: make('wilds', 'town'),
+    };
+    const points = {
+      town: locations.town.points,
+      wilds: locations.wilds.points,
+    } satisfies Record<MapId, MapPoints>;
+    for (const l of Object.values(locations)) {
+      l.layer.visible = false;
+      worldLayer.addChild(l.layer);
+    }
+    // The run starts in the town; the hero of the other world gets the state on every transition.
+    let loc = locations.town;
+    let hero = loc.hero;
+    loc.layer.visible = true;
+    let travel: TravelState = { at: loc.id, pair: null };
+
     const tooltip = new Tooltip(app.screen);
     const hud = new Hud(
       tooltip,
       Assets.get<Texture>(frameAlias(UnitId.Hero, CLIPS[ClipId.Idle].name, 4, 0)),
       () => toggleInventory(),
+      () => requestPortal(),
     );
     // The game area is the screen left of the side panel.
     const viewport = () => ({
@@ -109,38 +154,8 @@ export class Game {
     app.stage.on('pointerupoutside', release);
     window.addEventListener('blur', release);
 
-    const updateMap = drawMap(worldLayer, TEST_MAP, this.biome);
-    const hero = spawnHero(
-      world,
-      TEST_MAP_SPAWN.x,
-      TEST_MAP_SPAWN.y,
-      this.startGold,
-      this.startItems,
-      this.startEquipped,
-      this.startHero,
-    );
-    const packs = floorPacks(
-      TEST_MAP,
-      { ...MONSTER_PACKS, avoid: TEST_MAP_SPAWN, minDist: MONSTER_SPAWN_CLEARANCE },
-      rng,
-    );
-    const monsters = [UnitId.Skeleton, UnitId.NecroWarrior, UnitId.Zombie];
-    // Each monster rolls its own type, so packs come out mixed (or uniform by chance).
-    for (const { x, y } of packs.flat()) {
-      const unit = monsters[Math.floor(rng() * monsters.length)];
-      const name = UNITS[unit];
-      spawnMonster(
-        world,
-        unit,
-        x,
-        y,
-        Math.floor(rng() * 8),
-        this.monsterDefs[name],
-        this.loot.monsters[name]?.gold,
-        this.loot.monsters[name]?.items,
-      );
-    }
     const inventoryWindow = new InventoryWindow(this.inventory);
+    // Every hero shares this array after its first transition (syncHero).
     const backpack = Backpack.get(hero) ?? [];
     let equipped = Equipped.get(hero) ?? {};
     inventoryWindow.setItems(backpack, equipped, this.itemData);
@@ -168,11 +183,16 @@ export class Game {
       range: Attack.range[hero],
       speed: Speed.value[hero],
       gold: Wallet.gold[hero],
-      depth: DEPTH,
+      depth: loc.def.safe ? null : DEPTH,
     });
     const toggleInventory = () => {
       if (inventoryWindow.isOpen) inventoryWindow.close();
-      else if (!hasComponent(world, Dead, hero)) inventoryWindow.open(heroStats(), bare);
+      else if (!hasComponent(loc.world, Dead, hero)) inventoryWindow.open(heroStats(), bare);
+    };
+    // A held button would re-path every 0.1 s, and that order would interrupt the channel at once.
+    const requestPortal = () => {
+      Input.portal = true;
+      Input.held = false;
     };
     // The world keeps running: the window only drops a held button so the hero stops following it.
     inventoryWindow.onChange = (open) => {
@@ -187,13 +207,12 @@ export class Game {
       if (e.code === 'KeyI') toggleInventory();
       else if (inventoryWindow.isOpen) return;
       else if (e.code === 'KeyF') toggleFullscreen();
+      else if (e.code === 'KeyT') requestPortal();
     });
 
-    const render = createRenderSystem(worldLayer);
-    const minimap = new Minimap(app.renderer, TEST_MAP);
-    hud.minimapSlot.addChild(minimap);
+    const fade = new Fade();
     const findLog = new FindLog();
-    app.stage.addChild(findLog, hud, tooltip);
+    app.stage.addChild(fade, findLog, hud, tooltip);
     hud.layout(app.screen.width, app.screen.height);
     findLog.layout(app.screen.height);
     let savedGold = this.startGold;
@@ -209,6 +228,16 @@ export class Game {
         Position.prevX[hero] + (Position.x[hero] - Position.prevX[hero]) * alpha,
         Position.prevY[hero] + (Position.y[hero] - Position.prevY[hero]) * alpha,
       );
+    /** Panel, minimap and log for the current location. */
+    const showLocation = () => {
+      hud.minimapSlot.removeChildren();
+      hud.minimapSlot.addChild(loc.minimap);
+      refreshMarks(loc);
+      hud.setDepth(loc.def.safe ? '—' : String(DEPTH));
+      hud.portal.setDisabled(loc.def.safe, NO_PORTAL);
+      findLog.push(loc.def.name, LOG_PLACE);
+    };
+    showLocation();
     camera.centerOn(heroScreen(1));
     app.renderer.on('resize', () => {
       hud.layout(app.screen.width, app.screen.height);
@@ -217,19 +246,72 @@ export class Game {
       inventoryWindow.resize();
     });
 
+    /** Moves the hero to the target of a travel event (the screen is black at this point). */
+    const travelTo = (ev: TravelEvent) => {
+      const r = resolveTravel(travel, ev, points);
+      const to = locations[r.to];
+      syncHero(to.world, hero, to.hero, r.arrive);
+      if (r.heal) Health.current[to.hero] = Health.max[to.hero];
+      if (r.closePair) {
+        closePortals(locations.town.world);
+        // After a cast the portal system already replaced the wilds end itself.
+        if (ev.kind !== 'cast') closePortals(locations.wilds.world);
+      }
+      const townPortal = points.town.portal;
+      if (r.openPair && townPortal) {
+        spawnGate(locations.town.world, GateKind.Portal, townPortal.x, townPortal.y, townPortal);
+      }
+      travel = r.state;
+      loc.layer.visible = false;
+      loc = to;
+      hero = to.hero;
+      loc.layer.visible = true;
+      // Clicks made in the dark were aimed at the old map.
+      Input.click = null;
+      Input.held = false;
+      Input.portal = false;
+      showLocation();
+      camera.centerOn(heroScreen(1));
+    };
+
     // Fixed-step accumulator: logic runs at exactly 60 Hz, rendering interpolates the remainder.
+    // A travel event stops the source world; it fades out, the hero moves, the target fades in.
     let acc = 0;
+    let pending: TravelEvent | null = null;
+    let fading: 'out' | 'in' | null = null;
     app.ticker.add((ticker) => {
-      acc += Math.min(ticker.deltaMS / 1000, 0.25);
-      while (acc >= FIXED_DT) {
-        step(world);
-        acc -= FIXED_DT;
+      if (fading !== 'out') {
+        acc += Math.min(ticker.deltaMS / 1000, 0.25);
+        while (acc >= FIXED_DT) {
+          loc.step(loc.world);
+          acc -= FIXED_DT;
+          for (const ev of Events.splice(0)) {
+            if (ev.kind === 'denied') findLog.push(NO_PORTAL, LOG_DENIED);
+            else pending ??= ev;
+          }
+          if (pending) {
+            fading = 'out';
+            fade.fadeOut(this.portals.fade);
+            break;
+          }
+        }
+      }
+      if (fading && fade.update(ticker.deltaMS)) {
+        if (fading === 'out' && pending) {
+          travelTo(pending);
+          pending = null;
+          acc = 0;
+          fading = 'in';
+          fade.fadeIn(this.portals.fade);
+        } else {
+          fading = null;
+        }
       }
       const alpha = acc / FIXED_DT;
       camera.follow(heroScreen(alpha));
       const cam = { x: -worldLayer.x, y: -worldLayer.y, ...viewport() };
-      updateMap(cam);
-      render(world, alpha, cam);
+      loc.updateMap(cam);
+      loc.render(loc.world, alpha, cam);
       const p = worldLayer.toLocal(pointerScreen);
       Input.pointer = { x: p.x, y: p.y };
 
@@ -241,7 +323,7 @@ export class Game {
           bare = bareAt(level);
           hud.flashLevelUp();
           const fx = new LevelUpFx();
-          worldLayer.addChild(fx);
+          loc.layer.addChild(fx);
           effects.push(fx);
           findLog.push(`Досягнуто ${level} рівня`, 0xf0dca0);
         }
@@ -260,7 +342,7 @@ export class Game {
         xpNext: xpNext(level),
         maxLevel: this.leveling.maxLevel,
       });
-      minimap.update(hero);
+      loc.minimap.update(hero);
       if (inventoryWindow.isOpen) inventoryWindow.update(heroStats(), bare);
       if (gold !== savedGold) {
         savedGold = gold;

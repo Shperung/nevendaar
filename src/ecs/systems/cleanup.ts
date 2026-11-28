@@ -1,21 +1,23 @@
 import { defineQuery, hasComponent, removeComponent, removeEntity, type IWorld } from 'bitecs';
-import type { Point } from '../../map/Pathfinder';
 import { AttackTarget } from '../components/AttackTarget';
+import { Casting } from '../components/Casting';
 import { Dead } from '../components/Dead';
+import { GateTarget } from '../components/GateTarget';
 import { Health } from '../components/Health';
 import { MoveTarget } from '../components/MoveTarget';
 import { Path } from '../components/Path';
 import { Player } from '../components/Player';
-import { Position } from '../components/Position';
 import { SackItems } from '../components/SackItems';
+import { Events } from '../events';
 
 const deadQuery = defineQuery([Dead]);
 
 /**
  * Last step of the frame: the only place entities are removed (AGENTS.md §4).
- * A dead hero is not removed but respawns at `heroSpawn` with full health.
+ * A dead hero is not removed but revives in place with full health and pushes `death`;
+ * Game moves it to the town.
  */
-export function createCleanupSystem(heroSpawn: Point): (world: IWorld) => void {
+export function createCleanupSystem(): (world: IWorld) => void {
   return (world) => {
     for (const eid of deadQuery(world)) {
       Path.delete(eid);
@@ -24,12 +26,11 @@ export function createCleanupSystem(heroSpawn: Point): (world: IWorld) => void {
         removeEntity(world, eid);
         continue;
       }
-      removeComponent(world, Dead, eid);
-      removeComponent(world, AttackTarget, eid);
-      removeComponent(world, MoveTarget, eid);
+      for (const c of [Dead, AttackTarget, MoveTarget, Casting, GateTarget]) {
+        removeComponent(world, c, eid);
+      }
       Health.current[eid] = Health.max[eid];
-      Position.x[eid] = Position.prevX[eid] = heroSpawn.x;
-      Position.y[eid] = Position.prevY[eid] = heroSpawn.y;
+      Events.push({ kind: 'death' });
     }
   };
 }

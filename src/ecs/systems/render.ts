@@ -16,6 +16,8 @@ import { atlasPath, type Biome } from '../../map/Biome';
 import { obstacleClusters, type GameMap } from '../../map/GameMap';
 import { toScreen, toTile } from '../../map/IsoMath';
 import { RARITY_GLOW, sackLabel, topRarity } from '../../ui/ItemText';
+import { Casting } from '../components/Casting';
+import { Gate, GateKind } from '../components/Gate';
 import { GoldPile } from '../components/GoldPile';
 import { Health } from '../components/Health';
 import { Player } from '../components/Player';
@@ -29,6 +31,10 @@ const exitSprites = exitQuery(spriteQuery);
 const pileQuery = defineQuery([Position, GoldPile]);
 const enterPiles = enterQuery(pileQuery);
 const exitPiles = exitQuery(pileQuery);
+const gateQuery = defineQuery([Position, Gate]);
+const enterGates = enterQuery(gateQuery);
+const exitGates = exitQuery(gateQuery);
+const heroQuery = defineQuery([Player, Position]);
 /** Gold pouch sprite width per pileTier, in pixels. */
 const PILE_SIZES = [32, 44, 58];
 /** Loot sack sprite width in pixels; its rarity aura pulses with this period (ms). */
@@ -90,11 +96,14 @@ export function drawMap(layer: Container, map: GameMap, biome: Biome): (view: Vi
       toScreen(map.width, map.height),
       toScreen(0, map.height),
     ])
-    .fill({ fill: new FillPattern(ground, 'repeat'), color: biome.ground.tint });
+    .fill({ fill: new FillPattern(ground, 'repeat') });
+  // A pattern fill ignores the fill color, so the biome tint goes on the whole Graphics.
+  floor.tint = biome.ground.tint;
   floor.zIndex = -Infinity;
   layer.addChild(floor);
 
-  // Each connected obstacle group gets one set (a whole rock ridge or a whole tree line).
+  // Each connected obstacle group gets one set (a whole rock ridge or a whole tree line),
+  // unless the map fixes the set per tile (a blocked tile without one draws nothing).
   const sets = Object.values(biome.obstacles);
   const clusters = obstacleClusters(map);
   const cols = Math.ceil(map.width / CHUNK);
@@ -104,12 +113,15 @@ export function drawMap(layer: Container, map: GameMap, biome: Biome): (view: Vi
     for (let tx = 0; tx < map.width; tx++) {
       const cluster = clusters[ty * map.width + tx];
       if (cluster < 0) continue;
-      const set =
-        sets[
-          Math.floor(
-            tileHash(cluster % map.width, Math.floor(cluster / map.width), 4) * sets.length,
-          )
-        ];
+      const fixed = map.sets?.[ty][tx];
+      if (map.sets && !fixed) continue;
+      const set = fixed
+        ? biome.obstacles[fixed]
+        : sets[
+            Math.floor(
+              tileHash(cluster % map.width, Math.floor(cluster / map.width), 4) * sets.length,
+            )
+          ];
       const variant = set[Math.floor(tileHash(tx, ty, 1) * set.length)];
       const obstacle = new PixiSprite({ texture: Assets.get(atlasPath(variant.texture)) });
       obstacle.anchor.set(0.5, variant.anchorY);
@@ -150,12 +162,151 @@ export function drawMap(layer: Container, map: GameMap, biome: Biome): (view: Vi
   };
 }
 
+/** Stone circle decal width in pixels (about three tiles across). */
+const DECAL_W = 400;
+
+/** Flat ground decal under everything but the floor: the `alias` sprite, or a placeholder stone ring. */
+export function drawDecal(layer: Container, point: { x: number; y: number }, alias: string): void {
+  const s = toScreen(point.x, point.y);
+  let decal: Container;
+  if (Assets.cache.has(alias)) {
+    const sprite = new PixiSprite({ texture: Assets.get(alias), anchor: 0.5 });
+    sprite.scale.set(DECAL_W / sprite.texture.width);
+    decal = sprite;
+  } else {
+    // Iso 2:1 ellipses like a tile: a slab ring with low standing stones around it.
+    const r = DECAL_W / 2;
+    const g = new Graphics()
+      .ellipse(0, 0, r, r / 2)
+      .fill({ color: 0x5e5a50, alpha: 0.85 })
+      .stroke({ color: 0x2e2b26, width: 3 })
+      .ellipse(0, 0, r * 0.6, r * 0.3)
+      .stroke({ color: 0x3a3630, width: 2 });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * 2 * Math.PI;
+      const x = Math.cos(a) * r * 0.92;
+      const y = (Math.sin(a) * r) / 2 - 4;
+      g.rect(x - 5, y - 12, 10, 14)
+        .fill(0x77726a)
+        .stroke({ color: 0x2e2b26, width: 1.5 });
+    }
+    decal = g;
+  }
+  decal.position.set(s.x, s.y);
+  decal.zIndex = -1e9;
+  layer.addChild(decal);
+}
+
+/** Portal / waystone heights in pixels and the pulse period of the portal (ms). */
+const PORTAL_H = UNIT_HEIGHT * 1.15;
+const WAYSTONE_H = UNIT_HEIGHT * 1.05;
+const PORTAL_PERIOD = 1800;
+const TEAL = 0x7fe0d8;
+/** The waystone rune lights up when the hero is closer than this (tiles). */
+const RUNE_NEAR = 2;
+
+interface GateView {
+  view: Container;
+  /** Portal body (pulses) or the waystone rune (lights up near the hero). */
+  glow: Container;
+}
+
+/** Portal: the portal_portal sprite (additive), or a pale teal oval of stacked additive ellipses. */
+function portalView(): GateView {
+  const view = new Container();
+  const base = new Graphics({ blendMode: 'add' })
+    .ellipse(0, 0, 40, 16)
+    .fill({ color: TEAL, alpha: 0.25 });
+  let glow: Container;
+  if (Assets.cache.has('portal_portal')) {
+    glow = new PixiSprite({ texture: Assets.get('portal_portal'), anchor: { x: 0.5, y: 0.95 } });
+    glow.scale.set(PORTAL_H / (glow as PixiSprite).texture.height);
+    glow.blendMode = 'add';
+  } else {
+    const h = PORTAL_H / 2;
+    glow = new Graphics({ blendMode: 'add' })
+      .ellipse(0, -h, 30, h)
+      .fill({ color: 0x2f8f8a, alpha: 0.45 })
+      .ellipse(0, -h, 22, h * 0.82)
+      .fill({ color: TEAL, alpha: 0.45 })
+      .ellipse(0, -h, 10, h * 0.55)
+      .fill({ color: 0xe8fffc, alpha: 0.5 });
+  }
+  view.addChild(base, glow);
+  return { view, glow };
+}
+
+/** Waystone: the portal_waystone sprite or a grey obelisk, plus a teal rune glow on its face. */
+function waystoneView(): GateView {
+  const view = new Container();
+  if (Assets.cache.has('portal_waystone')) {
+    const stone = new PixiSprite({
+      texture: Assets.get('portal_waystone'),
+      anchor: { x: 0.5, y: 0.92 },
+    });
+    stone.scale.set(WAYSTONE_H / stone.texture.height);
+    view.addChild(stone);
+  } else {
+    const h = WAYSTONE_H;
+    view.addChild(
+      new Graphics()
+        .ellipse(0, 0, 26, 11)
+        .fill({ color: 0x000000, alpha: 0.35 })
+        .poly([-16, 0, -11, -h * 0.85, 0, -h, 11, -h * 0.85, 16, 0])
+        .fill(0x5d5a52)
+        .stroke({ color: 0x24221e, width: 2 })
+        .poly([0, -h, 11, -h * 0.85, 16, 0, 4, 0])
+        .fill({ color: 0x000000, alpha: 0.25 }),
+    );
+  }
+  const glow = new Graphics({ blendMode: 'add' })
+    .poly([
+      0,
+      -WAYSTONE_H * 0.62,
+      6,
+      -WAYSTONE_H * 0.52,
+      0,
+      -WAYSTONE_H * 0.42,
+      -6,
+      -WAYSTONE_H * 0.52,
+    ])
+    .fill({ color: TEAL, alpha: 0.9 })
+    .circle(0, -WAYSTONE_H * 0.52, 12)
+    .fill({ color: TEAL, alpha: 0.2 });
+  view.addChild(glow);
+  return { view, glow };
+}
+
+/** Whether the screen point is inside the unit-sized box over the feet at `s` (same as input.ts picks). */
+function inUnitBox(p: { x: number; y: number }, s: { x: number; y: number }): boolean {
+  return Math.abs(p.x - s.x) <= UNIT_HEIGHT / 4 && p.y <= s.y && p.y >= s.y - UNIT_HEIGHT;
+}
+
+/**
+ * `dest` names the map the gates of this world lead to (hover label); `castTime` fills the
+ * channel ring.
+ */
 export function createRenderSystem(
   layer: Container,
+  dest: string,
+  castTime: number,
 ): (world: IWorld, alpha: number, cam: ViewRect) => void {
   const views = new Map<number, { view: Container; sprite: PixiSprite; hp?: Graphics }>();
   const pileViews = new Map<number, Container>();
   const auras = new Map<number, Graphics>();
+  const gateViews = new Map<number, GateView>();
+  const gateLabel = new Text({
+    style: { fontSize: 15, fill: TEAL, stroke: { color: 0x000000, width: 3 } },
+    anchor: { x: 0.5, y: 1 },
+    visible: false,
+    zIndex: Infinity,
+  });
+  // Channel: a glow under the hero's feet and a progress ring above the head.
+  const castGlow = new Graphics({ blendMode: 'add', visible: false })
+    .ellipse(0, 0, UNIT_HEIGHT * 0.45, UNIT_HEIGHT * 0.2)
+    .fill({ color: TEAL, alpha: 0.35 });
+  const castRing = new Graphics({ visible: false });
+  layer.addChild(gateLabel, castGlow, castRing);
   // One shared hover label instead of a Text per pile (there can be ~1500 piles).
   const pileLabel = new Text({
     style: { fontSize: 14, fill: 0xf1c40f, stroke: { color: 0x000000, width: 3 } },
@@ -287,6 +438,77 @@ export function createRenderSystem(
         frameAlias(Sprite.unit[eid], clip, Sprite.dir[eid], Sprite.frame[eid]),
       );
       sprite.scale.set(UNIT_HEIGHT / sprite.texture.height);
+    }
+
+    for (const eid of enterGates(world)) {
+      const gv = Gate.kind[eid] === GateKind.Portal ? portalView() : waystoneView();
+      const s = toScreen(Position.x[eid], Position.y[eid]);
+      gv.view.position.set(s.x, s.y);
+      gv.view.zIndex = s.y;
+      layer.addChild(gv.view);
+      gateViews.set(eid, gv);
+    }
+    for (const eid of exitGates(world)) {
+      gateViews.get(eid)?.view.destroy({ children: true });
+      gateViews.delete(eid);
+    }
+    const hero = heroQuery(world)[0];
+    const now = performance.now();
+    let hoveredGate = -1;
+    for (const eid of gateQuery(world)) {
+      const gv = gateViews.get(eid);
+      if (!gv) continue;
+      const { view, glow } = gv;
+      view.visible = inView(cam, view.x, view.y);
+      if (!view.visible) continue;
+      const hovered = !Input.overPanel && inUnitBox(Input.pointer, view);
+      if (hovered) hoveredGate = eid;
+      if (Gate.kind[eid] === GateKind.Portal) {
+        // Slow swirl: width and brightness breathe over PORTAL_PERIOD, brighter under the cursor.
+        const t = Math.sin((now / PORTAL_PERIOD) * 2 * Math.PI);
+        glow.scale.x = 1 + 0.06 * t;
+        glow.alpha = (hovered ? 1 : 0.75) + 0.15 * t;
+      } else {
+        const near =
+          hero !== undefined &&
+          Math.hypot(Position.x[hero] - Position.x[eid], Position.y[hero] - Position.y[eid]) <
+            RUNE_NEAR;
+        glow.alpha = near || hovered ? 1 : 0.35;
+      }
+    }
+    gateLabel.visible = hoveredGate >= 0;
+    if (hoveredGate >= 0) {
+      const view = (gateViews.get(hoveredGate) as GateView).view;
+      const kind = Gate.kind[hoveredGate] === GateKind.Portal ? 'Портал' : 'Камінь шляху';
+      gateLabel.text = `${kind}: ${dest}`;
+      gateLabel.position.set(view.x, view.y - UNIT_HEIGHT - 12);
+    }
+
+    const casting = hero !== undefined && hasComponent(world, Casting, hero);
+    castGlow.visible = castRing.visible = casting;
+    if (casting) {
+      const x = Position.prevX[hero] + (Position.x[hero] - Position.prevX[hero]) * alpha;
+      const y = Position.prevY[hero] + (Position.y[hero] - Position.prevY[hero]) * alpha;
+      const s = toScreen(x, y);
+      castGlow.position.set(s.x, s.y);
+      castGlow.zIndex = s.y - 1;
+      castGlow.alpha = 0.7 + 0.3 * Math.sin(now / 150);
+      castRing.position.set(s.x, s.y - UNIT_HEIGHT - HP_BAR_H - 22);
+      castRing.zIndex = s.y + 1;
+      const r = 11;
+      castRing.clear().circle(0, 0, r).stroke({ color: 0x000000, width: 5, alpha: 0.6 });
+      if (Casting.fail[hero] > 0) {
+        // Interrupted: the whole ring blinks red while it fades out.
+        const blink = Math.sin(now / 50) > 0 ? 1 : 0.3;
+        castRing.circle(0, 0, r).stroke({ color: 0xd03020, width: 3, alpha: blink });
+        castGlow.visible = false;
+      } else {
+        const p = Math.min(1, Casting.time[hero] / castTime);
+        castRing
+          .moveTo(0, -r)
+          .arc(0, 0, r, -Math.PI / 2, -Math.PI / 2 + p * 2 * Math.PI)
+          .stroke({ color: TEAL, width: 3 });
+      }
     }
   };
 }

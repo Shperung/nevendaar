@@ -1,7 +1,7 @@
 import { defineQuery, type IWorld } from 'bitecs';
 import { HERO_ATTACK, HERO_HP, HERO_SPEED } from '../../config';
 import { Input } from '../../core/Input';
-import { moveItem } from '../../gameplay/Equipment';
+import { moveItem, type Equipped as Worn } from '../../gameplay/Equipment';
 import type { InventoryDef } from '../../gameplay/Inventory';
 import type { ItemData } from '../../gameplay/Items';
 import { levelBase, type LevelingDef } from '../../gameplay/Leveling';
@@ -35,8 +35,9 @@ export function createEquipmentSystem(
   data: ItemData,
   leveling: LevelingDef,
 ): (world: IWorld) => void {
-  /** Hero level at the last recompute. */
+  /** Hero level and equipment at the last recompute. */
   const applied = new Map<number, number>();
+  const appliedEq = new Map<number, Worn>();
   return (world) => {
     const moves = Input.equip.splice(0);
     for (const eid of heroQuery(world)) {
@@ -45,13 +46,15 @@ export function createEquipmentSystem(
       let eq = Equipped.get(eid) ?? {};
       const level = Experience.level[eid];
       const refill = applied.get(eid) !== level;
-      let changed = refill;
+      // Another reference: the equipment was changed in another world (the hero travelled).
+      let changed = refill || appliedEq.get(eid) !== eq;
       for (const m of moves) {
         const next = moveItem(pack, eq, def, data, m.uid, m.to);
         if (next) [eq, changed] = [next, true];
       }
       if (!changed) continue;
       applied.set(eid, level);
+      appliedEq.set(eid, eq);
       Equipped.set(eid, eq);
 
       const s = compute(levelBase(HERO_BASE, level, leveling), Object.values(eq), data);

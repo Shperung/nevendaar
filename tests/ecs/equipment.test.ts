@@ -113,6 +113,15 @@ describe('equipment system', () => {
     expect(Attack.level[hero]).toBe(2);
   });
 
+  it('a new Equipped reference without a move recomputes the stats without filling health', () => {
+    const { hero, step } = setup([]);
+    step();
+    Health.current[hero] = 40;
+    Equipped.set(hero, { belt: BELT });
+    step();
+    expect([Health.current[hero], Health.max[hero]]).toEqual([40, 107]);
+  });
+
   it('leaves the stats alone without a level or equipment change', () => {
     const { hero, step } = setup([]);
     step();

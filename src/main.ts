@@ -8,8 +8,9 @@ import { AFFIXES_URL, ITEMS_URL, parseItemData, restoreItems } from './gameplay/
 import { LEVELING_URL, parseLeveling, restoreHero } from './gameplay/Leveling';
 import { LOOT_URL, parseLoot } from './gameplay/Loot';
 import { MONSTERS_URL, type MonsterDef } from './gameplay/Monster';
+import { PORTALS_URL, parsePortals } from './gameplay/Travel';
 import { BIOMES_URL, biomeTextures, type Biome } from './map/Biome';
-import { TEST_MAP_BIOME } from './map/testMap';
+import { MAP_IDS, MAPS_URL, parseMaps } from './map/Maps';
 import { createStorage } from './save/Storage';
 
 const app = new Application();
@@ -22,10 +23,17 @@ app.renderer.events.cursorStyles.default = 'url(/assets/ui/cursor.png) 1 1, auto
 await Assets.init({ manifest });
 await Assets.loadBundle('game');
 
-// Only the current map's biome textures are loaded.
+// Both maps of the run live at once, so the textures of both biomes are loaded.
 const biomes = await Assets.load<Record<string, Biome>>(BIOMES_URL);
-const biome = biomes[TEST_MAP_BIOME];
-await Assets.load(biomeTextures(biome));
+const maps = parseMaps(await Assets.load<unknown>(MAPS_URL), biomes);
+const portals = parsePortals(await Assets.load<unknown>(PORTALS_URL));
+await Assets.load([...new Set(MAP_IDS.flatMap((id) => biomeTextures(biomes[maps[id].biome])))]);
+// Not in the bundle either: without these files render.ts draws the portal, circle and waystone.
+for (const name of ['portal', 'circle', 'waystone']) {
+  await Assets.load({ alias: `portal_${name}`, src: `assets/atlases/portal/${name}.png` }).catch(
+    () => console.warn(`portal/${name}.png not found, drawn as a placeholder`),
+  );
+}
 const monsters = await Assets.load<Record<string, MonsterDef>>(MONSTERS_URL);
 const loot = parseLoot(await Assets.load<unknown>(LOOT_URL));
 const inventory = parseInventory(await Assets.load<unknown>(INVENTORY_URL));
@@ -46,7 +54,9 @@ const hero = restoreHero(await storage.loadHero(), leveling);
 
 new Game(
   app,
-  biome,
+  biomes,
+  maps,
+  portals,
   monsters,
   loot,
   inventory,

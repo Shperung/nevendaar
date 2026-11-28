@@ -95,6 +95,11 @@ describe('heroStatRows', () => {
     expect(rows.find((r) => r.label === 'Досвід')?.value).toBe('—');
   });
 
+  it('shows a dash for depth in the town', () => {
+    const rows = heroStatRows({ ...stats, depth: null }, bare);
+    expect(rows.find((r) => r.label === 'Глибина')?.value).toBe('—');
+  });
+
   it('keeps zero life steal / life on kill rows hidden, shows them otherwise', () => {
     expect(heroStatRows(stats, bare).length).toBe(12);
     const rows = heroStatRows({ ...stats, lifeSteal: 3, lifeOnKill: 4 }, bare);

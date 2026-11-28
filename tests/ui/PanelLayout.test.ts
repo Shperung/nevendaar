@@ -94,6 +94,11 @@ describe('medallionLook', () => {
     expect(look(true, false, { active: true })).toBe('pressed');
     expect(look(false, false, { active: true, stub: true })).toBe('disabled');
   });
+
+  it('shows a disabled button disabled whatever the hover or press', () => {
+    expect(look(true, false, { disabled: true })).toBe('disabled');
+    expect(look(true, true, { disabled: true })).toBe('disabled');
+  });
 });
 
 describe('bandYs', () => {

@@ -1,4 +1,4 @@
-import { addComponent, addEntity, createWorld, type IWorld } from 'bitecs';
+import { addComponent, addEntity, createWorld, removeComponent, type IWorld } from 'bitecs';
 import { UnitId } from '../assets/manifest';
 import { DEPTH, HERO_ATTACK, HERO_HP, HERO_SPEED, MONSTER_LEASH_FACTOR } from '../config';
 import type { Equipped as Worn } from '../gameplay/Equipment';
@@ -8,18 +8,26 @@ import type { HeroProgress, LevelingDef } from '../gameplay/Leveling';
 import type { GoldDef, ItemDropDef, LootTable } from '../gameplay/Loot';
 import type { MonsterDef } from '../gameplay/Monster';
 import type { Rng } from '../gameplay/Random';
+import type { PortalDef } from '../gameplay/Travel';
 import type { GameMap } from '../map/GameMap';
 import type { Point } from '../map/Pathfinder';
 import { AI } from './components/AI';
 import { Attack } from './components/Attack';
+import { AttackTarget } from './components/AttackTarget';
 import { Backpack } from './components/Backpack';
+import { Casting } from './components/Casting';
 import { CombatStats } from './components/CombatStats';
+import { Dead } from './components/Dead';
 import { Equipped } from './components/Equipped';
 import { Experience } from './components/Experience';
+import { Gate } from './components/Gate';
+import { GateTarget } from './components/GateTarget';
 import { GoldDrop } from './components/GoldDrop';
 import { GoldPile } from './components/GoldPile';
 import { Health } from './components/Health';
 import { ItemDrop } from './components/ItemDrop';
+import { MoveTarget } from './components/MoveTarget';
+import { Path } from './components/Path';
 import { Player } from './components/Player';
 import { Position } from './components/Position';
 import { SackItems } from './components/SackItems';
@@ -35,37 +43,84 @@ import { createEquipmentSystem } from './systems/equipment';
 import { createInputSystem } from './systems/input';
 import { createLootSystem } from './systems/loot';
 import { movementSystem } from './systems/movement';
+import { createPortalSystem } from './systems/portal';
 
 export function createGameWorld(): IWorld {
   return createWorld();
 }
 
-/** Fixed-step systems, in order: input → equipment → ai → movement → combat → loot → ... (AGENTS.md §4). */
+/**
+ * Fixed-step systems, in order: input → equipment → ai → movement → combat → portal → loot → ...
+ * (AGENTS.md §4). `safe` maps refuse the town portal cast.
+ */
 export function createStep(
   map: GameMap,
-  heroSpawn: Point,
   rng: Rng,
   loot: LootTable,
   items: ItemData,
   firstUid: number,
   inventory: InventoryDef,
   leveling: LevelingDef,
+  portals: PortalDef,
+  safe: boolean,
 ): (world: IWorld) => void {
   const inputSystem = createInputSystem(map);
   const equipmentSystem = createEquipmentSystem(inventory, items, leveling);
   const combatSystem = createCombatSystem(map, rng, leveling);
+  const portalSystem = createPortalSystem(portals, safe);
   const lootSystem = createLootSystem(map, rng, loot, items, firstUid);
-  const cleanupSystem = createCleanupSystem(heroSpawn);
+  const cleanupSystem = createCleanupSystem();
   return (world) => {
     inputSystem(world);
     equipmentSystem(world);
     aiSystem(world);
     movementSystem(world);
     combatSystem(world);
+    portalSystem(world);
     lootSystem(world);
     animationSystem(world);
     cleanupSystem(world);
   };
+}
+
+export function spawnGate(
+  world: IWorld,
+  kind: number,
+  x: number,
+  y: number,
+  approach: Point,
+): number {
+  const eid = addEntity(world);
+  addComponent(world, Position, eid);
+  addComponent(world, Gate, eid);
+  Position.x[eid] = Position.prevX[eid] = x;
+  Position.y[eid] = Position.prevY[eid] = y;
+  Gate.kind[eid] = kind;
+  Gate.approachX[eid] = approach.x;
+  Gate.approachY[eid] = approach.y;
+  return eid;
+}
+
+/**
+ * Moves the hero state of entity `from` (another world) onto hero `to` of `world`, standing at `at`
+ * with no path or targets. The backpack and equipment are the same objects; the equipment system of
+ * `world` recomputes the derived stats. Every new piece of hero state must be copied here.
+ */
+export function syncHero(world: IWorld, from: number, to: number, at: Point): void {
+  Wallet.gold[to] = Wallet.gold[from];
+  Experience.level[to] = Experience.level[from];
+  Experience.xp[to] = Experience.xp[from];
+  Health.current[to] = Health.current[from];
+  Health.max[to] = Health.max[from];
+  Backpack.set(to, Backpack.get(from) ?? []);
+  Equipped.set(to, Equipped.get(from) ?? {});
+  Sprite.dir[to] = Sprite.dir[from];
+  Position.x[to] = Position.prevX[to] = at.x;
+  Position.y[to] = Position.prevY[to] = at.y;
+  for (const c of [MoveTarget, AttackTarget, GateTarget, Casting, Dead]) {
+    removeComponent(world, c, to);
+  }
+  Path.delete(to);
 }
 
 export function spawnHero(

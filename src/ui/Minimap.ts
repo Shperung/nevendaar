@@ -8,10 +8,11 @@ const K = MINIMAP.tileScale;
 
 /**
  * Minimap window (MINIMAP.w × MINIMAP.h design px) centered on the hero, in the world's iso orientation.
- * Terrain only: baked once into a texture, shifted only when the hero moves.
+ * Terrain baked once into a texture plus portal / waystone dots, shifted only when the hero moves.
  */
 export class Minimap extends Container {
   private readonly terrain: Sprite;
+  private readonly marks = new Graphics();
   /** Texture origin in minimap pixels (the map's left/top corner after toScreen · tileScale). */
   private readonly terrainOrigin: { x: number; y: number };
   private lastX = NaN;
@@ -53,8 +54,18 @@ export class Minimap extends Container {
     hero.position.set(w / 2, h / 2);
     const mask = new Graphics().rect(0, 0, w, h).fill(0xffffff);
     const back = new Graphics().rect(0, 0, w, h).fill(0x000000);
-    this.addChild(back, this.terrain, hero, mask);
+    this.addChild(back, this.terrain, this.marks, hero, mask);
     this.mask = mask;
+  }
+
+  /** Light dots for portals and waystones (tile coordinates); replaces the previous ones. */
+  setMarks(points: { x: number; y: number }[]): void {
+    this.marks.clear();
+    for (const t of points) {
+      const s = toScreen(t.x, t.y);
+      this.marks.circle(s.x * K, s.y * K, 2.5);
+    }
+    if (points.length > 0) this.marks.fill(0xbff4ee).stroke({ color: 0x000000, width: 1 });
   }
 
   update(hero: number): void {
@@ -67,6 +78,11 @@ export class Minimap extends Container {
     this.terrain.position.set(
       MINIMAP.w / 2 - c.x * K + this.terrainOrigin.x,
       MINIMAP.h / 2 - c.y * K + this.terrainOrigin.y,
+    );
+    // Marks are drawn in the same minimap pixels as the texture, whose (0, 0) is terrainOrigin.
+    this.marks.position.set(
+      this.terrain.x - this.terrainOrigin.x,
+      this.terrain.y - this.terrainOrigin.y,
     );
   }
 }

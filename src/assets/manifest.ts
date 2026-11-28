@@ -63,6 +63,7 @@ export const UI_ART = [
     'compass',
     'flask',
     'sword',
+    'portal',
   ].map((n) => `icon_${n}`),
 ];
 
