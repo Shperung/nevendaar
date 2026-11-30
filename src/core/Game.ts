@@ -47,7 +47,13 @@ import type { WorldMapState } from '../ui/WorldMapLayout';
 import { WorldMapWindow } from '../ui/WorldMapWindow';
 import { Camera } from './Camera';
 import { Input } from './Input';
-import { closePortals, createLocation, refreshMarks, type Location } from './Location';
+import {
+  bossPosition,
+  closePortals,
+  createLocation,
+  refreshMarks,
+  type Location,
+} from './Location';
 
 const NO_PORTAL = 'Тут портал не потрібен';
 const LOG_PLACE = 0xbff4ee;
@@ -406,7 +412,7 @@ export class Game {
         xpNext: xpNext(level),
         maxLevel: this.leveling.maxLevel,
       });
-      loc.minimap.update(hero);
+      loc.minimap.update(hero, bossPosition(loc));
       if (inventoryWindow.isOpen) inventoryWindow.update(heroStats(), bare);
       if (gold !== savedGold) {
         savedGold = gold;

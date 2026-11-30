@@ -8,7 +8,7 @@ import {
   Text,
   type Texture,
 } from 'pixi.js';
-import { CLIPS, frameAlias } from '../../assets/manifest';
+import { CLIPS, frameAlias, unitBodyH, unitSize } from '../../assets/manifest';
 import { GOLD_PILE_PICK, TILE_H, UNIT_HEIGHT } from '../../config';
 import { Input } from '../../core/Input';
 import { pileTier } from '../../gameplay/Loot';
@@ -449,8 +449,9 @@ export function createRenderSystem(
       // Ground shadow + sprite, anchored at the feet (0,0).
       const sprite = new PixiSprite();
       sprite.anchor.set(0.5, 1);
+      const unitH = UNIT_HEIGHT * unitSize(Sprite.unit[eid]);
       const shadow = new Graphics()
-        .ellipse(0, 0, UNIT_HEIGHT * 0.3, UNIT_HEIGHT * 0.15)
+        .ellipse(0, 0, unitH * 0.3, unitH * 0.15)
         .fill({ color: 0x000000, alpha: 0.35 });
       const view = new Container();
       view.addChild(shadow, sprite);
@@ -458,7 +459,7 @@ export function createRenderSystem(
       let hp: Graphics | undefined;
       if (hasComponent(world, Health, eid)) {
         // Full-width bar scaled horizontally by the health fraction, so it is drawn only once.
-        const top = -UNIT_HEIGHT - HP_BAR_H - 4;
+        const top = -unitH - HP_BAR_H - 4;
         const back = new Graphics()
           .rect(-HP_BAR_W / 2 - 1, top - 1, HP_BAR_W + 2, HP_BAR_H + 2)
           .fill(0x000000);
@@ -494,7 +495,8 @@ export function createRenderSystem(
       sprite.texture = Assets.get(
         frameAlias(Sprite.unit[eid], clip, Sprite.dir[eid], Sprite.frame[eid]),
       );
-      sprite.scale.set(UNIT_HEIGHT / sprite.texture.height);
+      const unit = Sprite.unit[eid];
+      sprite.scale.set((UNIT_HEIGHT * unitSize(unit)) / (unitBodyH(unit) ?? sprite.texture.height));
     }
 
     for (const eid of enterGates(world)) {

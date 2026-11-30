@@ -15,10 +15,14 @@ export interface PickupParams {
   pickupRadius: number;
 }
 
-/** Item drop of one monster type: `rolls` independent tries, each succeeding with `chance`. */
+/**
+ * Item drop of one monster type: `rolls` independent tries, each succeeding with `chance`;
+ * `rarity` replaces the global rarity weights for this monster.
+ */
 export interface ItemDropDef {
   rolls: number;
   chance: number;
+  rarity?: Record<Rarity, number>;
 }
 
 export interface LootTable {
@@ -55,12 +59,7 @@ export function parseLoot(json: unknown): LootTable {
     pickupDelay: num(p.pickupDelay, '_pickup.pickupDelay', 0),
     pickupRadius: num(p.pickupRadius, '_pickup.pickupRadius', 0),
   };
-  const r = obj(root._rarity, '_rarity');
-  const rarity = Object.fromEntries(
-    RARITIES.map((k) => [k, num(r[k], `_rarity.${k}`, 0)]),
-  ) as Record<Rarity, number>;
-  if (RARITIES.every((k) => rarity[k] === 0))
-    throw new Error('loot.json: _rarity weights are all 0');
+  const rarity = rarityWeights(root._rarity, '_rarity');
   const monsters: LootTable['monsters'] = {};
   for (const [id, entry] of Object.entries(root)) {
     if (id.startsWith('_')) continue;
@@ -80,10 +79,21 @@ export function parseLoot(json: unknown): LootTable {
       if (!Number.isInteger(rolls))
         throw new Error(`loot.json: invalid ${id}.items.rolls: ${rolls}`);
       m.items = { rolls, chance: num(it.chance, `${id}.items.chance`, 0, 1) };
+      if (it.rarity !== undefined) m.items.rarity = rarityWeights(it.rarity, `${id}.items.rarity`);
     }
     monsters[id] = m;
   }
   return { pickup, rarity, monsters };
+}
+
+function rarityWeights(value: unknown, path: string): Record<Rarity, number> {
+  const r = obj(value, path);
+  const weights = Object.fromEntries(
+    RARITIES.map((k) => [k, num(r[k], `${path}.${k}`, 0)]),
+  ) as Record<Rarity, number>;
+  if (RARITIES.every((k) => weights[k] === 0))
+    throw new Error(`loot.json: ${path} weights are all 0`);
+  return weights;
 }
 
 /**

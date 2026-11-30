@@ -24,6 +24,8 @@ export interface MapDef {
   gen?: string;
   /** Unit names the zone's packs roll from. */
   monsters: string[];
+  /** Unit name of the zone's single boss, placed in the lair farthest from the entrance. */
+  boss?: string;
   /** Target of the passage at the far edge / the passage back beside the entrance. */
   exit?: { to: MapId };
   back?: { to: MapId };
@@ -128,13 +130,17 @@ function parseZone(
   if (!Array.isArray(monsters) || monsters.length === 0) {
     fail(`${id}.monsters must be a non-empty array`);
   }
+  const isMonster = (m: unknown) => m !== 'hero' && (UNITS as readonly unknown[]).includes(m);
   for (const m of monsters) {
-    if (m === 'hero' || !(UNITS as readonly unknown[]).includes(m))
-      fail(`unknown monster in ${id}.monsters: ${JSON.stringify(m)}`);
+    if (!isMonster(m)) fail(`unknown monster in ${id}.monsters: ${JSON.stringify(m)}`);
+  }
+  if (e.boss !== undefined && !isMonster(e.boss)) {
+    fail(`unknown ${id}.boss: ${JSON.stringify(e.boss)}`);
   }
   def.gen = e.gen;
   def.depth = depth;
   def.monsters = monsters as string[];
+  def.boss = e.boss as string | undefined;
 
   const t = terrain.templates[e.gen];
   for (const ref of [...t.structures, ...(terrain.accents[def.biome] ?? [])]) {

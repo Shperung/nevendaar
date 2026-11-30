@@ -1,5 +1,6 @@
 import { addComponent, defineQuery, hasComponent, type IWorld } from 'bitecs';
 import { describe, expect, it, vi } from 'vitest';
+import { UnitId } from '../../src/assets/manifest';
 import { BACKPACK_CAP, FIXED_DT } from '../../src/config';
 import AFFIXES from '../../public/assets/data/affixes.json';
 import ITEMS from '../../public/assets/data/items.json';
@@ -96,6 +97,28 @@ describe('loot system', () => {
     const sack = SackItems.get(piles[0]);
     expect(sack?.map((i) => i.uid)).toEqual([1, 2]);
     expect(sack?.every((i) => i.ilvl === DEF.level)).toBe(true);
+  });
+
+  it('rolls a monster with its own rarity weights (boss: rare or unique only)', () => {
+    const world = createGameWorld();
+    const boss = { rolls: 1, chance: 1, rarity: { common: 0, magic: 0, rare: 85, unique: 15 } };
+    const loot = createLootSystem(
+      MAP,
+      mulberry32(3),
+      { ...LOOT, monsters: { dracolich: { items: boss } } },
+      DATA,
+      1,
+    );
+    for (let i = 0; i < 50; i++) {
+      const m = spawnMonster(world, UnitId.Dracolich, 2.5, 2.5, 0, DEF, undefined, boss);
+      addComponent(world, Dead, m);
+    }
+    loot(world);
+    const rarities = pileQuery(world)
+      .flatMap((p) => SackItems.get(p) ?? [])
+      .map((i) => i.rarity);
+    expect(rarities.length).toBe(50);
+    expect(rarities.every((r) => r === 'rare' || r === 'unique')).toBe(true);
   });
 
   it('drops a gold-only pile without SackItems and nothing when nothing dropped', () => {

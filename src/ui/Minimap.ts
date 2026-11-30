@@ -13,6 +13,10 @@ const K = MINIMAP.tileScale;
 export class Minimap extends Container {
   private readonly terrain: Sprite;
   private readonly marks = new Graphics();
+  private readonly boss = new Graphics()
+    .circle(0, 0, 3.5)
+    .fill(0xe02a1f)
+    .stroke({ color: 0x000000, width: 1 });
   /** Texture origin in minimap pixels (the map's left/top corner after toScreen · tileScale). */
   private readonly terrainOrigin: { x: number; y: number };
   private lastX = NaN;
@@ -54,7 +58,8 @@ export class Minimap extends Container {
     hero.position.set(w / 2, h / 2);
     const mask = new Graphics().rect(0, 0, w, h).fill(0xffffff);
     const back = new Graphics().rect(0, 0, w, h).fill(0x000000);
-    this.addChild(back, this.terrain, this.marks, hero, mask);
+    this.boss.visible = false;
+    this.addChild(back, this.terrain, this.marks, this.boss, hero, mask);
     this.mask = mask;
   }
 
@@ -68,21 +73,34 @@ export class Minimap extends Container {
     if (points.length > 0) this.marks.fill(0xbff4ee).stroke({ color: 0x000000, width: 1 });
   }
 
-  update(hero: number): void {
+  /** `boss` — tile position of the living zone boss (red dot), or null. */
+  update(hero: number, boss: { x: number; y: number } | null = null): void {
     const hx = Position.x[hero];
     const hy = Position.y[hero];
-    if (hx === this.lastX && hy === this.lastY) return;
-    this.lastX = hx;
-    this.lastY = hy;
-    const c = toScreen(hx, hy);
-    this.terrain.position.set(
-      MINIMAP.w / 2 - c.x * K + this.terrainOrigin.x,
-      MINIMAP.h / 2 - c.y * K + this.terrainOrigin.y,
-    );
-    // Marks are drawn in the same minimap pixels as the texture, whose (0, 0) is terrainOrigin.
-    this.marks.position.set(
-      this.terrain.x - this.terrainOrigin.x,
-      this.terrain.y - this.terrainOrigin.y,
-    );
+    if (hx !== this.lastX || hy !== this.lastY) {
+      this.lastX = hx;
+      this.lastY = hy;
+      const c = toScreen(hx, hy);
+      this.terrain.position.set(
+        MINIMAP.w / 2 - c.x * K + this.terrainOrigin.x,
+        MINIMAP.h / 2 - c.y * K + this.terrainOrigin.y,
+      );
+      // Marks are drawn in the same minimap pixels as the texture, whose (0, 0) is terrainOrigin.
+      this.marks.position.set(
+        this.terrain.x - this.terrainOrigin.x,
+        this.terrain.y - this.terrainOrigin.y,
+      );
+    }
+    this.boss.visible = boss !== null;
+    if (boss) {
+      // Off-window boss: the dot slides along the line from the center to the edge, as a pointer.
+      const s = toScreen(boss.x, boss.y);
+      const cx = MINIMAP.w / 2;
+      const cy = MINIMAP.h / 2;
+      const dx = this.marks.x + s.x * K - cx;
+      const dy = this.marks.y + s.y * K - cy;
+      const k = Math.min(1, (cx - 4) / Math.abs(dx), (cy - 4) / Math.abs(dy));
+      this.boss.position.set(cx + dx * k, cy + dy * k);
+    }
   }
 }

@@ -29,6 +29,20 @@ describe('parseLoot', () => {
       necro: { items: { rolls: 2, chance: 0.12 } },
     });
     expect(t.monsters.necro).toEqual({ items: { rolls: 2, chance: 0.12 } });
+    const boss = { common: 0, magic: 0, rare: 85, unique: 15 };
+    const b = parseLoot({
+      _pickup: PICKUP,
+      _rarity: RARITY,
+      boss: { items: { rolls: 1, chance: 1, rarity: boss } },
+    });
+    expect(b.monsters.boss.items?.rarity).toEqual(boss);
+    expect(() =>
+      parseLoot({
+        _pickup: PICKUP,
+        _rarity: RARITY,
+        boss: { items: { rolls: 1, chance: 1, rarity: { ...boss, rare: 0, unique: 0 } } },
+      }),
+    ).toThrow(/^loot\.json: boss\.items\.rarity/);
   });
 
   it('throws on broken data', () => {

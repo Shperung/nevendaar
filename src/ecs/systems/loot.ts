@@ -1,4 +1,5 @@
 import { addComponent, defineQuery, hasComponent, Not, type IWorld } from 'bitecs';
+import { UNITS } from '../../assets/manifest';
 import { BACKPACK_CAP, FIXED_DT, ZONE_GOLD_MULT } from '../../config';
 import { rollItem } from '../../gameplay/ItemGenerator';
 import type { Item, ItemData } from '../../gameplay/Items';
@@ -13,6 +14,7 @@ import { ItemDrop } from '../components/ItemDrop';
 import { Player } from '../components/Player';
 import { Position } from '../components/Position';
 import { SackItems } from '../components/SackItems';
+import { Sprite } from '../components/Sprite';
 import { Wallet } from '../components/Wallet';
 import { spawnGoldPile } from '../world';
 
@@ -49,9 +51,10 @@ export function createLootSystem(
       };
       const amount = hasGold ? rollGold(def, rng, ZONE_GOLD_MULT) : 0;
       const drops: Item[] = [];
+      const rarity = loot.monsters[UNITS[Sprite.unit[eid]]]?.items?.rarity ?? loot.rarity;
       for (let i = 0; hasItems && i < ItemDrop.rolls[eid]; i++) {
         if (rng() >= ItemDrop.chance[eid]) continue;
-        drops.push(rollItem(items, loot.rarity, ItemDrop.ilvl[eid], rng, uid++));
+        drops.push(rollItem(items, rarity, ItemDrop.ilvl[eid], rng, uid++));
       }
       if (amount === 0 && drops.length === 0) continue;
       const p = dropPosition(Position.x[eid], Position.y[eid], rng, walkable);

@@ -12,5 +12,13 @@
   "necro_warrior": {
     "gold": { "chance": 0.6, "base": 10, "spread": 0.3 },
     "items": { "rolls": 2, "chance": 0.12 }
+  },
+  "dracolich": {
+    "gold": { "chance": 1, "base": 80, "spread": 0.3 },
+    "items": {
+      "rolls": 1,
+      "chance": 1,
+      "rarity": { "common": 0, "magic": 0, "rare": 85, "unique": 15 }
+    }
   }
 }

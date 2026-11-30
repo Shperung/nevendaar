@@ -1,11 +1,38 @@
 /** Unit names; `Sprite.unit` stores an index into this list. */
-export const UNITS = ['hero', 'skeleton', 'necro_warrior', 'zombie'] as const;
+export const UNITS = ['hero', 'skeleton', 'necro_warrior', 'zombie', 'dracolich'] as const;
+
+/**
+ * Per-unit art: `size` multiplies the on-screen height (sprite, shadow, health bar, click box);
+ * `bodyH` is the body height in frame pixels for frames with headroom (tools/alignFrames.ts),
+ * otherwise the whole frame height is the body; `frames` overrides the clip frame counts of CLIPS
+ * (3D-rendered units have more), the clip duration stays the same.
+ */
+const UNIT_ART: Partial<
+  Record<
+    (typeof UNITS)[number],
+    { size: number; bodyH?: number; frames?: Partial<Record<ClipName, number>> }
+  >
+> = {
+  skeleton: { size: 1, bodyH: 146, frames: { walk: 12, attack: 12 } },
+  dracolich: { size: 1.8, bodyH: 160 },
+};
+
+type ClipName = (typeof CLIPS)[number]['name'];
+
+export function unitSize(unit: number): number {
+  return UNIT_ART[UNITS[unit]]?.size ?? 1;
+}
+
+export function unitBodyH(unit: number): number | undefined {
+  return UNIT_ART[UNITS[unit]]?.bodyH;
+}
 
 export const UnitId = {
   Hero: UNITS.indexOf('hero'),
   Skeleton: UNITS.indexOf('skeleton'),
   NecroWarrior: UNITS.indexOf('necro_warrior'),
   Zombie: UNITS.indexOf('zombie'),
+  Dracolich: UNITS.indexOf('dracolich'),
 } as const;
 
 /** Animation clips; `Sprite.clip` stores an index into this list. `units` limits who has the frames. */
@@ -16,6 +43,17 @@ export const CLIPS = [
 ] as const;
 
 export const ClipId = { Idle: 0, Walk: 1, Attack: 2 } as const;
+
+/** Frame count of the clip for the unit. */
+export function clipFrames(unit: number, clip: number): number {
+  const c = CLIPS[clip];
+  return UNIT_ART[UNITS[unit]]?.frames?.[c.name] ?? c.frames;
+}
+
+/** Clip length in seconds, the same for every unit. */
+export function clipDuration(clip: number): number {
+  return CLIPS[clip].frames / CLIPS[clip].fps;
+}
 
 /** Whether the unit has frames for the clip. */
 export function hasClip(unit: number, clip: number): boolean {
@@ -31,7 +69,7 @@ export function frameAlias(unit: number, anim: string, dir: number, frame: numbe
 const DIRS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 /** Units packed by tools/pack_atlas.ts into `{unit}.json`; the rest load one PNG per frame. */
-const ATLAS_UNITS: readonly string[] = ['hero', 'skeleton', 'necro_warrior', 'zombie'];
+const ATLAS_UNITS: readonly string[] = ['hero', 'skeleton', 'necro_warrior', 'zombie', 'dracolich'];
 
 /** Side panel textures in public/assets/ui/ (built by tools/uiArt.ts); the stone tile is a .jpg. */
 export const UI_ART = [
@@ -88,7 +126,7 @@ export const manifest = {
             ? [{ alias: `${name}_atlas`, src: `assets/atlases/${name}.json` }]
             : CLIPS.filter((_, clip) => hasClip(unit, clip)).flatMap((clip) =>
                 DIRS.flatMap((dir) =>
-                  Array.from({ length: clip.frames }, (_, frame) => {
+                  Array.from({ length: clipFrames(unit, CLIPS.indexOf(clip)) }, (_, frame) => {
                     const alias = frameAlias(unit, clip.name, dir, frame);
                     return { alias, src: `assets/atlases/${alias}.png` };
                   }),

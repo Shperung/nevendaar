@@ -41,6 +41,7 @@ describe('maps.json', () => {
       if (next) expect(maps[next].back?.to).toBe(id);
       expect(maps[id].gen).toBeDefined();
       expect(maps[id].monsters.length).toBeGreaterThan(0);
+      expect(maps[id].boss).toBe('dracolich');
     }
   });
 
@@ -113,6 +114,7 @@ describe('parseMaps errors', () => {
       /^maps\.json: .*wilds\.exit\.to/,
     );
     expect(parse(broken({ monsters: ['dragon'] }, 'wilds'))).toThrow(/^maps\.json: .*dragon/);
+    expect(parse(broken({ boss: 'hero' }, 'wilds'))).toThrow(/^maps\.json: unknown wilds\.boss/);
   });
 
   it('rejects a pin outside the picture', () => {

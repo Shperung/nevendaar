@@ -2,6 +2,7 @@ import { addComponent, defineQuery, Not, type IWorld } from 'bitecs';
 import { Container, type Renderer } from 'pixi.js';
 import { UNITS } from '../assets/manifest';
 import { MONSTER_PACKS, MONSTER_SPAWN_CLEARANCE } from '../config';
+import { Boss } from '../ecs/components/Boss';
 import { Dead } from '../ecs/components/Dead';
 import { Gate, GateKind } from '../ecs/components/Gate';
 import { Position } from '../ecs/components/Position';
@@ -36,6 +37,7 @@ import { generateLocation } from '../map/TerrainGen';
 import { Minimap } from '../ui/Minimap';
 
 const gateQuery = defineQuery([Position, Gate, Not(Dead)]);
+const bossQuery = defineQuery([Position, Boss, Not(Dead)]);
 
 export interface LocationOptions {
   id: MapId;
@@ -150,6 +152,10 @@ export function createLocation(o: LocationOptions): Location {
   const { gold, items, equipped, progress } = o.hero;
   const hero = spawnHero(world, points.spawn.x, points.spawn.y, gold, items, equipped, progress);
   if (!def.safe) spawnPacks(world, map, stone, lairs, per1000, o);
+  if (!def.safe && def.boss) {
+    const at = farthest(lairs.length > 0 ? lairs : floorTiles(map), stone);
+    addComponent(world, Boss, spawnUnit(world, def.boss, at.x, at.y, o));
+  }
 
   const step = createStep(
     map,
@@ -204,19 +210,34 @@ function spawnPacks(
   const names = o.def.monsters;
   // Each monster rolls its own type, so packs come out mixed (or uniform by chance).
   for (const { x, y } of packs.flat()) {
-    const name = names[Math.floor(o.rng() * names.length)];
-    spawnMonster(
-      world,
-      (UNITS as readonly string[]).indexOf(name),
-      x,
-      y,
-      Math.floor(o.rng() * 8),
-      o.monsterDefs[name],
-      o.loot.monsters[name]?.gold,
-      o.loot.monsters[name]?.items,
-      o.def.depth ?? 1,
-    );
+    spawnUnit(world, names[Math.floor(o.rng() * names.length)], x, y, o);
   }
+}
+
+function spawnUnit(world: IWorld, name: string, x: number, y: number, o: LocationOptions): number {
+  return spawnMonster(
+    world,
+    (UNITS as readonly string[]).indexOf(name),
+    x,
+    y,
+    Math.floor(o.rng() * 8),
+    o.monsterDefs[name],
+    o.loot.monsters[name]?.gold,
+    o.loot.monsters[name]?.items,
+    o.def.depth ?? 1,
+  );
+}
+
+/** Centers of all walkable tiles. */
+function floorTiles(map: GameMap): Tile[] {
+  return map.grid.flatMap((row, y) =>
+    row.flatMap((v, x) => (v === 0 ? [{ x: x + 0.5, y: y + 0.5 }] : [])),
+  );
+}
+
+function farthest(tiles: Tile[], from: Tile): Tile {
+  const d = (t: Tile) => Math.hypot(t.x - from.x, t.y - from.y);
+  return tiles.reduce((best, t) => (d(t) > d(best) ? t : best));
 }
 
 /** Minimap dots of the location's live portals, waystone and passages. */
@@ -224,6 +245,12 @@ export function refreshMarks(loc: Location): void {
   loc.minimap.setMarks(
     gateQuery(loc.world).map((eid) => ({ x: Position.x[eid], y: Position.y[eid] })),
   );
+}
+
+/** Tile position of the living zone boss, or null. */
+export function bossPosition(loc: Location): Tile | null {
+  const [eid] = bossQuery(loc.world);
+  return eid === undefined ? null : { x: Position.x[eid], y: Position.y[eid] };
 }
 
 /** Marks every portal of the world dead; its cleanup removes them on the world's next step. */

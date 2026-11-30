@@ -104,6 +104,8 @@ tests/               Vitest-специфікації, що дзеркалять 
 - Анімації: `idle`, `walk`, `attack`, `hit`, `death`, опціонально `cast`.
 - `animation.ts` обирає кліп за `(state, facing)`; вона нічого не знає про текстури Pixi,
   а пише `Sprite.clipId` і `Sprite.frame`.
+- Широкі юніти (чотирилапі, напр. `dracolich`) після нарізки проганяються через `tools/alignFrames.ts`: однакова
+ висота тіла в усіх кліпах, опора — центр мас фігури; висота тіла в кадрі — `bodyH` в `assets/manifest.ts`.
 
 ### Ландшафти (біоми)
 - Біом = безшовна текстура ґрунту + відтінок + варіанти спрайтів перешкод; описується в `biomes.json`,
@@ -123,7 +125,9 @@ tests/               Vitest-специфікації, що дзеркалять 
 ### Локації й портали
 - Локації описані в `maps.json` (`parseMaps`), порядок і id — `MAP_IDS` у `map/Maps.ts`: місто «Притулок»
  (ASCII-карта, `safe` — без монстрів і луту) і ланцюжок бойових зон `heath → wilds → barrows → cinders`
- (`depth` 1–4, шаблон `gen`, `monsters`, Проходи `exit`/`back`, `unlocked`, `pin` на карті світу). Глибина зони йде
+ (`depth` 1–4, шаблон `gen`, `monsters`, `boss`, Проходи `exit`/`back`, `unlocked`, `pin` на карті світу).
+ Бос (`boss`, зараз `dracolich`) — один на зону, у найдальшому від входу лігві (без лігв — на найдальшому тайлі);
+ розмір на екрані — `unitSize` у `assets/manifest.ts`. Глибина зони йде
  в табличку на панелі й в `ilvl` (`spawnMonster(..., depth)`); у місті глибини немає («—»).
 - Бойова карта генерується `map/TerrainGen.ts` («поле + структури»: рамка, ворота, дорога, річки з бродом,
  структури й акценти біому, розсип і `patches`, засипання кишень, повтор з `seed + 1`) із сіда
@@ -162,7 +166,8 @@ tests/               Vitest-специфікації, що дзеркалять 
 ### Лут і стати
 - Рівні рідкості: `common, magic, rare, unique`. Пули афіксів — в `affixes.json`, бази й unique — в `items.json`.
 - Генерація артефакту — `gameplay/ItemGenerator.ts` (`rollItem`, `ilvl` = рівень монстра + глибина зони − 1);
-  зберігається лише результат ролу.
+  зберігається лише результат ролу. Ваги рідкості — `_rarity` у `loot.json`; монстр може мати власні
+ `items.rarity` (бос: лише `rare`/`unique`).
 - Лут на землі — `GoldPile` + side-map `SackItems` (є артефакти → мішечок); список артефактів героя —
   side-map `Backpack` (порядок підбору), зберігається через `Storage.saveInventory`.
 - Екіпіровка — side-map `Equipped` (`slotId → Item`; значення замінюється, а не мутується); одягнене виходить з
@@ -181,8 +186,13 @@ tests/               Vitest-специфікації, що дзеркалять 
 1. 2D-концепт генерується локально (Stable Diffusion / Flux + LoRA на стилі) → `art/concepts/`.
 2. Image-to-3D (Hunyuan3D / Trellis / Tripo) → `art/models/*.glb`.
 3. Риг і анімація в Blender / Mixamo → `art/rigged/*.blend`.
-4. `tools/render_sprites.py` (Blender headless) рендерить 8 напрямків × усі кліпи → PNG-кадри.
-5. `tools/pack_atlas.ts` пакує кадри в атласи в `public/assets/atlases/`.
+4. `tools/render_sprites.py` (Blender headless) рендерить 8 напрямків × усі кліпи → PNG-кадри
+ (один файл на кліп, напр. Mixamo FBX «With Skin»; спільний масштаб і точка землі для всіх кліпів; root motion
+ прибирається; модель без текстури фарбується проєкцією фронтального концепту `--texture`), далі
+ `tools/trimFrames.ts` обрізає всі кадри юніта до спільного бокса.
+5. `tools/pack_atlas.ts` пакує кадри в атласи в `public/assets/atlases/` (атлас ≤ 4096 px).
+6. У `UNIT_ART` (`assets/manifest.ts`) юніт отримує `bodyH` (друкує `render_sprites.py`) і `frames` — кількість
+ кадрів кліпів; тривалість кліпу спільна для всіх юнітів.
 
 Агентів можуть просити писати/підтримувати кроки 4–5. Скрипти мають бути ідемпотентними й
 параметризованими (назва юніта, список кліпів, кількість кадрів, кут камери за замовчуванням 30°).

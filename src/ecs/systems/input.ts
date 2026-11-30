@@ -1,4 +1,5 @@
 import { addComponent, defineQuery, hasComponent, Not, removeComponent, type IWorld } from 'bitecs';
+import { unitSize } from '../../assets/manifest';
 import { FIXED_DT, GOLD_PILE_PICK, HOLD_REPATH_INTERVAL, UNIT_HEIGHT } from '../../config';
 import { Input } from '../../core/Input';
 import type { GameMap } from '../../map/GameMap';
@@ -14,6 +15,7 @@ import { MoveTarget } from '../components/MoveTarget';
 import { followPath, Path } from '../components/Path';
 import { Player } from '../components/Player';
 import { Position } from '../components/Position';
+import { Sprite } from '../components/Sprite';
 
 const playerQuery = defineQuery([Player, Position]);
 const attackingQuery = defineQuery([Player, AttackTarget]);
@@ -31,7 +33,10 @@ function pickMonster(world: IWorld, p: { x: number; y: number }, query = monster
   let pickedY = -Infinity;
   for (const eid of query(world)) {
     const s = toScreen(Position.x[eid], Position.y[eid]);
-    const inside = Math.abs(p.x - s.x) <= UNIT_HEIGHT / 4 && p.y <= s.y && p.y >= s.y - UNIT_HEIGHT;
+    const h = hasComponent(world, Sprite, eid)
+      ? UNIT_HEIGHT * unitSize(Sprite.unit[eid])
+      : UNIT_HEIGHT;
+    const inside = Math.abs(p.x - s.x) <= h / 4 && p.y <= s.y && p.y >= s.y - h;
     if (inside && s.y > pickedY) {
       picked = eid;
       pickedY = s.y;

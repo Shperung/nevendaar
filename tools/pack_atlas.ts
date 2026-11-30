@@ -13,7 +13,7 @@ if (!unit || !framesDir) {
   process.exit(1);
 }
 
-const MAX_WIDTH = 2048;
+const MAX_WIDTH = 4096;
 // Transparent gap between frames so linear filtering doesn't bleed neighbours into each other.
 const PAD = 2;
 
@@ -71,3 +71,5 @@ const json = {
 };
 writeFileSync(`${outDir}/${unit}.json`, JSON.stringify(json, null, 2) + '\n');
 console.log(`${outDir}/${unit}.png ${width}×${height}, ${frames.length} frames`);
+// Many GPUs cap WebGL textures at 4096 px; use smaller frames or fewer of them.
+if (height > 4096) console.warn(`warning: atlas is ${height} px tall (> 4096)`);
