@@ -13,6 +13,7 @@ const UNIT_ART: Partial<
     { size: number; bodyH?: number; frames?: Partial<Record<ClipName, number>> }
   >
 > = {
+  hero: { size: 1, frames: { walk: 8, attack: 8 } },
   skeleton: { size: 1, bodyH: 146, frames: { walk: 12, attack: 12 } },
   dracolich: { size: 1.8, bodyH: 160 },
 };
