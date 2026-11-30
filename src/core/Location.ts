@@ -1,24 +1,38 @@
 import { addComponent, defineQuery, Not, type IWorld } from 'bitecs';
 import { Container, type Renderer } from 'pixi.js';
-import { UnitId, UNITS } from '../assets/manifest';
+import { UNITS } from '../assets/manifest';
 import { MONSTER_PACKS, MONSTER_SPAWN_CLEARANCE } from '../config';
 import { Dead } from '../ecs/components/Dead';
 import { Gate, GateKind } from '../ecs/components/Gate';
 import { Position } from '../ecs/components/Position';
 import { createGameWorld, createStep, spawnGate, spawnHero, spawnMonster } from '../ecs/world';
-import { createRenderSystem, drawDecal, drawMap, type ViewRect } from '../ecs/systems/render';
+import {
+  createRenderSystem,
+  drawDecal,
+  drawMap,
+  type GateLabel,
+  type ViewRect,
+} from '../ecs/systems/render';
 import type { Equipped as Worn } from '../gameplay/Equipment';
 import type { InventoryDef } from '../gameplay/Inventory';
 import type { Item, ItemData } from '../gameplay/Items';
 import type { HeroProgress, LevelingDef } from '../gameplay/Leveling';
 import type { LootTable } from '../gameplay/Loot';
 import type { MonsterDef } from '../gameplay/Monster';
-import type { Rng } from '../gameplay/Random';
-import { tileCenter, type MapPoints, type PortalDef } from '../gameplay/Travel';
+import { seedFor, type Rng } from '../gameplay/Random';
+import type { MapPoints, PortalDef } from '../gameplay/Travel';
 import type { Biome } from '../map/Biome';
-import { besideTile, blockTile, floorPacks, parseAsciiMap, type GameMap } from '../map/GameMap';
-import type { MapDef, MapId } from '../map/Maps';
-import { TEST_MAP, TEST_MAP_SPAWN } from '../map/testMap';
+import {
+  besideTile,
+  blockTile,
+  floorPacks,
+  parseAsciiMap,
+  type GameMap,
+  type Tile,
+} from '../map/GameMap';
+import { MAP_IDS, type MapDef, type MapId } from '../map/Maps';
+import type { TerrainData } from '../map/Terrain';
+import { generateLocation } from '../map/TerrainGen';
 import { Minimap } from '../ui/Minimap';
 
 const gateQuery = defineQuery([Position, Gate, Not(Dead)]);
@@ -27,8 +41,12 @@ export interface LocationOptions {
   id: MapId;
   def: MapDef;
   biome: Biome;
-  /** Name of the map this location's gates lead to (hover labels). */
-  dest: string;
+  terrain: TerrainData;
+  /** The zone map comes from seedFor(runSeed, id), independent of the visiting order. */
+  runSeed: number;
+  /** The waystone starts awake. */
+  awake: boolean;
+  gateLabel: GateLabel;
   renderer: Renderer;
   rng: Rng;
   loot: LootTable;
@@ -56,39 +74,82 @@ export interface Location {
   points: MapPoints;
 }
 
+/** The ASCII town or a generated zone, with its waystone and passages (target, tile). */
+function layout(o: LocationOptions): {
+  map: GameMap;
+  stone: Tile;
+  passages: [MapId, Tile][];
+  lairs: Tile[];
+  per1000: number;
+} {
+  const { def } = o;
+  if (def.rows) {
+    return {
+      map: parseAsciiMap(def.rows, def.legend),
+      stone: def.waystone as Tile,
+      passages: [],
+      lairs: [],
+      per1000: 0,
+    };
+  }
+  const gen = def.gen as string;
+  const g = generateLocation(
+    o.terrain,
+    gen,
+    def.biome,
+    Object.keys(o.biome.obstacles),
+    seedFor(o.runSeed, o.id),
+  );
+  const passages: [MapId, Tile][] = [];
+  if (def.exit) passages.push([def.exit.to, g.exit]);
+  if (def.back) passages.push([def.back.to, g.back]);
+  return {
+    map: g.map,
+    stone: g.entrance,
+    passages,
+    lairs: g.lairs,
+    per1000: o.terrain.templates[gen].packs.per1000,
+  };
+}
+
 /**
- * Builds the world, layer, map visuals and minimap of a map; puts its waystone on a blocked tile and
- * spawns the hero next to it (or on the town spawn). Unsafe maps also get the monster packs.
- * A map without ASCII rows is the test map, with the waystone on TEST_MAP_SPAWN.
+ * Builds the world, layer, map visuals and minimap of a map; puts its waystone and passages on
+ * blocked tiles and spawns the hero next to the waystone (or on the town spawn). Unsafe maps also
+ * get the monster packs, lairs first.
  */
 export function createLocation(o: LocationOptions): Location {
   const { def } = o;
-  const map = def.rows ? parseAsciiMap(def.rows, def.legend) : TEST_MAP;
-  const stone =
-    def.waystone.x !== undefined && def.waystone.y !== undefined
-      ? { x: def.waystone.x, y: def.waystone.y }
-      : tileCenter(TEST_MAP_SPAWN);
-  const beside = besideTile(map, stone);
-  if (!beside) throw new Error(`${o.id}: no walkable tile next to the waystone`);
+  const { map, stone, passages, lairs, per1000 } = layout(o);
+  const world = createGameWorld();
+  const layer = new Container({ sortableChildren: true });
+  const updateMap = drawMap(layer, map, o.biome);
+  // After drawMap: a gate tile has no obstacle role, so it stays bare ground under the gate.
+  for (const p of [stone, ...passages.map(([, p]) => p)]) blockTile(map, p);
+  const near = (p: Tile) => {
+    const b = besideTile(map, p);
+    if (!b) throw new Error(`${o.id}: no walkable tile next to the gate at (${p.x}, ${p.y})`);
+    return b;
+  };
+  const beside = near(stone);
   const points: MapPoints = {
     name: def.name,
     spawn: def.spawn ?? beside,
     portal: def.portal ?? null,
     beside,
-    waystoneTo: def.waystone.to,
+    passages: {},
   };
-
-  const world = createGameWorld();
-  const layer = new Container({ sortableChildren: true });
-  const updateMap = drawMap(layer, map, o.biome);
-  // After drawMap: on a map without fixed sets the blocked tile would grow a biome obstacle.
-  blockTile(map, stone);
-  spawnGate(world, GateKind.Waystone, stone.x, stone.y, beside);
+  const waystone = spawnGate(world, GateKind.Waystone, stone.x, stone.y, beside);
+  Gate.awake[waystone] = o.awake ? 1 : 0;
+  for (const [to, p] of passages) {
+    const b = near(p);
+    points.passages[to] = b;
+    spawnGate(world, GateKind.Passage, p.x, p.y, b, MAP_IDS.indexOf(to));
+  }
   if (points.portal) drawDecal(layer, points.portal, 'portal_circle');
 
   const { gold, items, equipped, progress } = o.hero;
   const hero = spawnHero(world, points.spawn.x, points.spawn.y, gold, items, equipped, progress);
-  if (!def.safe) spawnPacks(world, map, stone, o);
+  if (!def.safe) spawnPacks(world, map, stone, lairs, per1000, o);
 
   const step = createStep(
     map,
@@ -110,7 +171,7 @@ export function createLocation(o: LocationOptions): Location {
     step,
     hero,
     layer,
-    render: createRenderSystem(layer, o.dest, o.portals.castTime),
+    render: createRenderSystem(layer, o.gateLabel, o.portals.castTime),
     updateMap,
     minimap,
     points,
@@ -119,36 +180,46 @@ export function createLocation(o: LocationOptions): Location {
   return loc;
 }
 
+/** Walkable tiles × per1000 / 1000 packs of the zone's monsters, lairs first. */
 function spawnPacks(
   world: IWorld,
   map: GameMap,
-  avoid: { x: number; y: number },
+  avoid: Tile,
+  lairs: Tile[],
+  per1000: number,
   o: LocationOptions,
 ): void {
+  const floor = map.grid.reduce((n, row) => n + row.filter((v) => v === 0).length, 0);
   const packs = floorPacks(
     map,
-    { ...MONSTER_PACKS, avoid, minDist: MONSTER_SPAWN_CLEARANCE },
+    {
+      ...MONSTER_PACKS,
+      count: Math.round((floor * per1000) / 1000),
+      avoid,
+      minDist: MONSTER_SPAWN_CLEARANCE,
+      lairs,
+    },
     o.rng,
   );
-  const monsters = [UnitId.Skeleton, UnitId.NecroWarrior, UnitId.Zombie];
+  const names = o.def.monsters;
   // Each monster rolls its own type, so packs come out mixed (or uniform by chance).
   for (const { x, y } of packs.flat()) {
-    const unit = monsters[Math.floor(o.rng() * monsters.length)];
-    const name = UNITS[unit];
+    const name = names[Math.floor(o.rng() * names.length)];
     spawnMonster(
       world,
-      unit,
+      (UNITS as readonly string[]).indexOf(name),
       x,
       y,
       Math.floor(o.rng() * 8),
       o.monsterDefs[name],
       o.loot.monsters[name]?.gold,
       o.loot.monsters[name]?.items,
+      o.def.depth ?? 1,
     );
   }
 }
 
-/** Minimap dots of the location's live portals and waystone. */
+/** Minimap dots of the location's live portals, waystone and passages. */
 export function refreshMarks(loc: Location): void {
   loc.minimap.setMarks(
     gateQuery(loc.world).map((eid) => ({ x: Position.x[eid], y: Position.y[eid] })),

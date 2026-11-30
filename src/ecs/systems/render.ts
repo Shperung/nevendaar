@@ -125,6 +125,7 @@ export function drawMap(layer: Container, map: GameMap, biome: Biome): (view: Vi
       const variant = set[Math.floor(tileHash(tx, ty, 1) * set.length)];
       const obstacle = new PixiSprite({ texture: Assets.get(atlasPath(variant.texture)) });
       obstacle.anchor.set(0.5, variant.anchorY);
+      if (variant.tint) obstacle.tint = variant.tint;
       const scale = (variant.width / obstacle.texture.width) * (0.85 + tileHash(tx, ty, 2) * 0.3);
       obstacle.scale.set(tileHash(tx, ty, 3) < 0.5 ? scale : -scale, scale);
       const center = toScreen(tx + 0.5, ty + 0.5);
@@ -134,6 +135,19 @@ export function drawMap(layer: Container, map: GameMap, biome: Biome): (view: Vi
       obstacle.zIndex = center.y;
       chunks[Math.floor(ty / CHUNK) * cols + Math.floor(tx / CHUNK)].push(obstacle);
     }
+  }
+  // Ground decals lie flat between the floor and the stone circle decal (zIndex -1e9).
+  const patches = biome.patches ?? [];
+  for (const { x: tx, y: ty } of patches.length > 0 ? (map.patches ?? []) : []) {
+    const variant = patches[Math.floor(tileHash(tx, ty, 6) * patches.length)];
+    const patch = new PixiSprite({ texture: Assets.get(atlasPath(variant.texture)), anchor: 0.5 });
+    if (variant.tint) patch.tint = variant.tint;
+    const scale = (variant.width / patch.texture.width) * (0.8 + tileHash(tx, ty, 7) * 0.4);
+    patch.scale.set(tileHash(tx, ty, 8) < 0.5 ? scale : -scale, scale);
+    const center = toScreen(tx + 0.5, ty + 0.5);
+    patch.position.set(center.x, center.y);
+    patch.zIndex = -2e9;
+    chunks[Math.floor(ty / CHUNK) * cols + Math.floor(tx / CHUNK)].push(patch);
   }
 
   let shown = new Set<number>();
@@ -277,25 +291,68 @@ function waystoneView(): GateView {
   return { view, glow };
 }
 
+const PASSAGE_H = UNIT_HEIGHT * 1.3;
+
+/** Passage: the portal_passage sprite, or a leaning stone arch with dark mist between the pillars. */
+function passageView(): GateView {
+  const view = new Container();
+  if (Assets.cache.has('portal_passage')) {
+    const arch = new PixiSprite({
+      texture: Assets.get('portal_passage'),
+      anchor: { x: 0.5, y: 0.92 },
+    });
+    arch.scale.set(PASSAGE_H / arch.texture.height);
+    view.addChild(arch);
+  } else {
+    const h = PASSAGE_H;
+    view.addChild(
+      new Graphics()
+        .ellipse(0, 0, 50, 18)
+        .fill({ color: 0x000000, alpha: 0.35 })
+        .ellipse(0, -h * 0.4, 26, h * 0.42)
+        .fill({ color: 0x0a0c10, alpha: 0.6 })
+        .poly([-40, 0, -28, 0, -22, -h * 0.85, -36, -h * 0.82])
+        .fill(0x5d5a52)
+        .stroke({ color: 0x24221e, width: 2 })
+        .poly([40, 0, 28, 0, 24, -h * 0.8, 38, -h * 0.84])
+        .fill(0x55524a)
+        .stroke({ color: 0x24221e, width: 2 })
+        .poly([-42, -h * 0.82, 40, -h * 0.9, 40, -h * 0.78, -40, -h * 0.72])
+        .fill(0x66625a)
+        .stroke({ color: 0x24221e, width: 2 })
+        .rect(-48, -8, 14, 8)
+        .fill(0x4a4740)
+        .rect(30, -6, 16, 6)
+        .fill(0x4a4740),
+    );
+  }
+  // Faint mist in the gap; brightens under the cursor.
+  const glow = new Graphics({ blendMode: 'add' })
+    .ellipse(0, -PASSAGE_H * 0.38, 18, PASSAGE_H * 0.32)
+    .fill({ color: 0x9aa6b8, alpha: 0.25 });
+  view.addChild(glow);
+  return { view, glow };
+}
+
 /** Whether the screen point is inside the unit-sized box over the feet at `s` (same as input.ts picks). */
 function inUnitBox(p: { x: number; y: number }, s: { x: number; y: number }): boolean {
   return Math.abs(p.x - s.x) <= UNIT_HEIGHT / 4 && p.y <= s.y && p.y >= s.y - UNIT_HEIGHT;
 }
 
-/**
- * `dest` names the map the gates of this world lead to (hover label); `castTime` fills the
- * channel ring.
- */
+/** Hover label of a gate from its `Gate.kind` and `Gate.to`. */
+export type GateLabel = (kind: number, to: number) => string;
+
+/** `gateLabel` names a hovered gate; `castTime` fills the channel ring. */
 export function createRenderSystem(
   layer: Container,
-  dest: string,
+  gateLabel: GateLabel,
   castTime: number,
 ): (world: IWorld, alpha: number, cam: ViewRect) => void {
   const views = new Map<number, { view: Container; sprite: PixiSprite; hp?: Graphics }>();
   const pileViews = new Map<number, Container>();
   const auras = new Map<number, Graphics>();
   const gateViews = new Map<number, GateView>();
-  const gateLabel = new Text({
+  const gateText = new Text({
     style: { fontSize: 15, fill: TEAL, stroke: { color: 0x000000, width: 3 } },
     anchor: { x: 0.5, y: 1 },
     visible: false,
@@ -306,7 +363,7 @@ export function createRenderSystem(
     .ellipse(0, 0, UNIT_HEIGHT * 0.45, UNIT_HEIGHT * 0.2)
     .fill({ color: TEAL, alpha: 0.35 });
   const castRing = new Graphics({ visible: false });
-  layer.addChild(gateLabel, castGlow, castRing);
+  layer.addChild(gateText, castGlow, castRing);
   // One shared hover label instead of a Text per pile (there can be ~1500 piles).
   const pileLabel = new Text({
     style: { fontSize: 14, fill: 0xf1c40f, stroke: { color: 0x000000, width: 3 } },
@@ -441,7 +498,13 @@ export function createRenderSystem(
     }
 
     for (const eid of enterGates(world)) {
-      const gv = Gate.kind[eid] === GateKind.Portal ? portalView() : waystoneView();
+      const kind = Gate.kind[eid];
+      const gv =
+        kind === GateKind.Portal
+          ? portalView()
+          : kind === GateKind.Passage
+            ? passageView()
+            : waystoneView();
       const s = toScreen(Position.x[eid], Position.y[eid]);
       gv.view.position.set(s.x, s.y);
       gv.view.zIndex = s.y;
@@ -468,20 +531,22 @@ export function createRenderSystem(
         const t = Math.sin((now / PORTAL_PERIOD) * 2 * Math.PI);
         glow.scale.x = 1 + 0.06 * t;
         glow.alpha = (hovered ? 1 : 0.75) + 0.15 * t;
+      } else if (Gate.kind[eid] === GateKind.Passage) {
+        glow.alpha = hovered ? 1 : 0.6;
       } else {
         const near =
           hero !== undefined &&
           Math.hypot(Position.x[hero] - Position.x[eid], Position.y[hero] - Position.y[eid]) <
             RUNE_NEAR;
-        glow.alpha = near || hovered ? 1 : 0.35;
+        // A sleeping waystone keeps its rune almost dark until the hero wakes it.
+        glow.alpha = !Gate.awake[eid] ? 0.08 : near || hovered ? 1 : 0.35;
       }
     }
-    gateLabel.visible = hoveredGate >= 0;
+    gateText.visible = hoveredGate >= 0;
     if (hoveredGate >= 0) {
       const view = (gateViews.get(hoveredGate) as GateView).view;
-      const kind = Gate.kind[hoveredGate] === GateKind.Portal ? 'Портал' : 'Камінь шляху';
-      gateLabel.text = `${kind}: ${dest}`;
-      gateLabel.position.set(view.x, view.y - UNIT_HEIGHT - 12);
+      gateText.text = gateLabel(Gate.kind[hoveredGate], Gate.to[hoveredGate]);
+      gateText.position.set(view.x, view.y - UNIT_HEIGHT - 12);
     }
 
     const casting = hero !== undefined && hasComponent(world, Casting, hero);

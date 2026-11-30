@@ -102,4 +102,29 @@ describe('floorPacks', () => {
     const pick = () => floorPacks(map, opts, mulberry32(7));
     expect(pick()).toEqual(pick());
   });
+
+  it('fills the lairs first with packs of min(maxSize, reachable)', () => {
+    // A lair in a 2-tile nook (walls around) and one in the open.
+    const nook = parseAsciiMap(
+      Array.from({ length: 30 }, (_, y) =>
+        y === 20
+          ? '#'.repeat(30)
+          : y === 21
+            ? '#..' + '#'.repeat(27)
+            : y === 22
+              ? '#'.repeat(30)
+              : '.'.repeat(30),
+      ),
+    );
+    const lairs = [
+      { x: 1.5, y: 21.5 },
+      { x: 20.5, y: 10.5 },
+    ];
+    const packs = floorPacks(nook, { ...opts, lairs }, mulberry32(3));
+    expect(packs.length).toBe(6);
+    expect(packs[0].length).toBe(2);
+    expect(packs[0]).toContainEqual({ x: 1.5, y: 21.5 });
+    expect(packs[1].length).toBe(opts.maxSize);
+    for (const t of packs[1]) expect(Math.hypot(t.x - 20.5, t.y - 10.5)).toBeLessThanOrEqual(2.5);
+  });
 });

@@ -1,7 +1,7 @@
 import { hasComponent } from 'bitecs';
 import { Application, Assets, Container, Point, Rectangle, type Texture } from 'pixi.js';
 import { ClipId, CLIPS, frameAlias, UnitId } from '../assets/manifest';
-import { DEPTH, FIXED_DT, HERO_NAME } from '../config';
+import { FIXED_DT, HERO_NAME } from '../config';
 import { Attack } from '../ecs/components/Attack';
 import { Backpack } from '../ecs/components/Backpack';
 import { CombatStats } from '../ecs/components/CombatStats';
@@ -26,14 +26,14 @@ import { mulberry32 } from '../gameplay/Random';
 import { compute } from '../gameplay/StatCalc';
 import {
   resolveTravel,
-  type MapPoints,
   type PortalDef,
   type TravelEvent,
   type TravelState,
 } from '../gameplay/Travel';
 import type { Biome } from '../map/Biome';
 import { toScreen } from '../map/IsoMath';
-import type { MapDef, MapId } from '../map/Maps';
+import { MAP_IDS, type MapDef, type MapId } from '../map/Maps';
+import type { TerrainData } from '../map/Terrain';
 import type { Storage } from '../save/Storage';
 import { Fade } from '../ui/Fade';
 import { FindLog } from '../ui/FindLog';
@@ -43,6 +43,8 @@ import { InventoryWindow } from '../ui/InventoryWindow';
 import { itemName, RARITY_GLOW } from '../ui/ItemText';
 import { LevelUpFx } from '../ui/LevelUpFx';
 import { Tooltip } from '../ui/Tooltip';
+import type { WorldMapState } from '../ui/WorldMapLayout';
+import { WorldMapWindow } from '../ui/WorldMapWindow';
 import { Camera } from './Camera';
 import { Input } from './Input';
 import { closePortals, createLocation, refreshMarks, type Location } from './Location';
@@ -67,24 +69,46 @@ export class Game {
     private readonly startItems: Item[],
     private readonly startEquipped: Worn,
     private readonly startHero: HeroProgress,
+    private readonly terrain: TerrainData,
+    /** Saved woken waystone ids (Storage.loadWaystones). */
+    private readonly waystones: readonly string[],
   ) {}
 
   start(): void {
     const { app, maps } = this;
     // New seed every run until it is kept in the save (AGENTS.md §4).
-    const rng = mulberry32((Math.random() * 2 ** 32) >>> 0);
+    const runSeed = (Math.random() * 2 ** 32) >>> 0;
+    const rng = mulberry32(runSeed);
     const startAll = [...this.startItems, ...Object.values(this.startEquipped)];
     const firstUid = startAll.reduce((m, i) => Math.max(m, i.uid), 0) + 1;
+    // Woken waystones: the town, the unlocked zones and the saved ones (unknown ids are dropped).
+    const awake = new Set<MapId>([
+      'town',
+      ...MAP_IDS.filter((id) => maps[id].unlocked),
+      ...MAP_IDS.filter((id) => this.waystones.includes(id)),
+    ]);
 
     // Camera moves this layer; each location has its own sorted layer inside it.
     const worldLayer = new Container();
     app.stage.addChild(worldLayer);
-    const make = (id: MapId, dest: MapId): Location =>
+    const gateLabel = (id: MapId, kind: number, to: number): string => {
+      if (kind === GateKind.Waystone) return `Камінь шляху: ${maps[id].name}`;
+      if (kind === GateKind.Portal) {
+        const end = id === 'town' ? travel.pair?.at : 'town';
+        return `Портал: ${end ? maps[end].name : '—'}`;
+      }
+      const target = MAP_IDS[to];
+      return `Прохід: ${awake.has(target) ? maps[target].name : 'Невідома земля'}`;
+    };
+    const make = (id: MapId): Location =>
       createLocation({
         id,
         def: maps[id],
         biome: this.biomes[maps[id].biome],
-        dest: maps[dest].name,
+        terrain: this.terrain,
+        runSeed,
+        awake: awake.has(id),
+        gateLabel: (kind, to) => gateLabel(id, kind, to),
         renderer: app.renderer,
         rng,
         loot: this.loot,
@@ -101,23 +125,22 @@ export class Game {
           progress: this.startHero,
         },
       });
-    const locations: Record<MapId, Location> = {
-      town: make('town', 'wilds'),
-      wilds: make('wilds', 'town'),
+    // Combat zones are generated on the first visit of the run (while the screen is dark).
+    const locations: Partial<Record<MapId, Location>> = {};
+    const ensure = (id: MapId): Location => {
+      let l = locations[id];
+      if (!l) {
+        l = locations[id] = make(id);
+        l.layer.visible = false;
+        worldLayer.addChild(l.layer);
+      }
+      return l;
     };
-    const points = {
-      town: locations.town.points,
-      wilds: locations.wilds.points,
-    } satisfies Record<MapId, MapPoints>;
-    for (const l of Object.values(locations)) {
-      l.layer.visible = false;
-      worldLayer.addChild(l.layer);
-    }
     // The run starts in the town; the hero of the other world gets the state on every transition.
-    let loc = locations.town;
+    let travel: TravelState = { at: 'town', pair: null };
+    let loc = ensure('town');
     let hero = loc.hero;
     loc.layer.visible = true;
-    let travel: TravelState = { at: loc.id, pair: null };
 
     const tooltip = new Tooltip(app.screen);
     const hud = new Hud(
@@ -125,6 +148,7 @@ export class Game {
       Assets.get<Texture>(frameAlias(UnitId.Hero, CLIPS[ClipId.Idle].name, 4, 0)),
       () => toggleInventory(),
       () => requestPortal(),
+      () => toggleWorldMap(),
     );
     // The game area is the screen left of the side panel.
     const viewport = () => ({
@@ -183,11 +207,31 @@ export class Game {
       range: Attack.range[hero],
       speed: Speed.value[hero],
       gold: Wallet.gold[hero],
-      depth: loc.def.safe ? null : DEPTH,
+      depth: loc.def.depth,
     });
     const toggleInventory = () => {
       if (inventoryWindow.isOpen) inventoryWindow.close();
-      else if (!hasComponent(loc.world, Dead, hero)) inventoryWindow.open(heroStats(), bare);
+      else if (!worldMap.isOpen && !hasComponent(loc.world, Dead, hero)) {
+        inventoryWindow.open(heroStats(), bare);
+      }
+    };
+    const worldMap = new WorldMapWindow(maps, this.biomes);
+    const mapState = (): WorldMapState => ({
+      here: loc.id,
+      awake,
+      pairAt: travel.pair?.at ?? null,
+    });
+    const toggleWorldMap = () => {
+      if (worldMap.isOpen) worldMap.close();
+      else if (!inventoryWindow.isOpen) worldMap.open(mapState(), 'view');
+    };
+    // The portal system turns the pick into a waystone trip on the next fixed step.
+    worldMap.onTravel = (id) => (Input.travel = id);
+    worldMap.onChange = (open) => {
+      hud.worldMap.setActive(open);
+      tooltip.hide();
+      Input.click = null;
+      Input.held = false;
     };
     // A held button would re-path every 0.1 s, and that order would interrupt the channel at once.
     const requestPortal = () => {
@@ -201,11 +245,14 @@ export class Game {
       Input.click = null;
       Input.held = false;
     };
-    // Esc closes the dialog natively; while it is open other hotkeys are ignored.
+    // Esc closes a dialog natively; while one is open the other hotkeys are ignored.
+    // Tab never moves the browser focus.
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'Tab') e.preventDefault();
       if (e.repeat) return;
       if (e.code === 'KeyI') toggleInventory();
-      else if (inventoryWindow.isOpen) return;
+      else if (e.code === 'Tab') toggleWorldMap();
+      else if (inventoryWindow.isOpen || worldMap.isOpen) return;
       else if (e.code === 'KeyF') toggleFullscreen();
       else if (e.code === 'KeyT') requestPortal();
     });
@@ -233,9 +280,17 @@ export class Game {
       hud.minimapSlot.removeChildren();
       hud.minimapSlot.addChild(loc.minimap);
       refreshMarks(loc);
-      hud.setDepth(loc.def.safe ? '—' : String(DEPTH));
+      hud.setDepth(loc.def.depth === null ? '—' : String(loc.def.depth));
       hud.portal.setDisabled(loc.def.safe, NO_PORTAL);
       findLog.push(loc.def.name, LOG_PLACE);
+    };
+    /** The hero woke the waystone of the current location: remember, save, log, redraw an open map. */
+    const wake = () => {
+      if (awake.has(loc.id)) return;
+      awake.add(loc.id);
+      void this.storage.saveWaystones([...awake]);
+      findLog.push(`Камінь шляху пробуджено: ${loc.def.name}`, LOG_PLACE);
+      if (worldMap.isOpen) worldMap.open(mapState(), worldMap.mode);
     };
     showLocation();
     camera.centerOn(heroScreen(1));
@@ -244,22 +299,25 @@ export class Game {
       findLog.layout(app.screen.height);
       camera.centerOn(heroScreen(1));
       inventoryWindow.resize();
+      worldMap.resize();
     });
 
     /** Moves the hero to the target of a travel event (the screen is black at this point). */
     const travelTo = (ev: TravelEvent) => {
-      const r = resolveTravel(travel, ev, points);
-      const to = locations[r.to];
+      const r = resolveTravel(travel, ev, (id) => ensure(id).points);
+      const to = ensure(r.to);
       syncHero(to.world, hero, to.hero, r.arrive);
       if (r.heal) Health.current[to.hero] = Health.max[to.hero];
-      if (r.closePair) {
-        closePortals(locations.town.world);
-        // After a cast the portal system already replaced the wilds end itself.
-        if (ev.kind !== 'cast') closePortals(locations.wilds.world);
+      const town = ensure('town');
+      const old = travel.pair;
+      if (r.closePair && old) {
+        closePortals(town.world);
+        // After a cast here the portal system already replaced this world's end itself.
+        if (ev.kind !== 'cast' || old.at !== travel.at) closePortals(ensure(old.at).world);
       }
-      const townPortal = points.town.portal;
+      const townPortal = town.points.portal;
       if (r.openPair && townPortal) {
-        spawnGate(locations.town.world, GateKind.Portal, townPortal.x, townPortal.y, townPortal);
+        spawnGate(town.world, GateKind.Portal, townPortal.x, townPortal.y, townPortal);
       }
       travel = r.state;
       loc.layer.visible = false;
@@ -270,6 +328,7 @@ export class Game {
       Input.click = null;
       Input.held = false;
       Input.portal = false;
+      Input.travel = null;
       showLocation();
       camera.centerOn(heroScreen(1));
     };
@@ -287,9 +346,14 @@ export class Game {
           acc -= FIXED_DT;
           for (const ev of Events.splice(0)) {
             if (ev.kind === 'denied') findLog.push(NO_PORTAL, LOG_DENIED);
-            else pending ??= ev;
+            else if (ev.kind === 'wake') wake();
+            else if (ev.kind === 'atlas') {
+              inventoryWindow.close();
+              worldMap.open(mapState(), 'travel');
+            } else pending ??= ev;
           }
           if (pending) {
+            worldMap.close();
             fading = 'out';
             fade.fadeOut(this.portals.fade);
             break;

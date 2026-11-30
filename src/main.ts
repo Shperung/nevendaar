@@ -11,6 +11,7 @@ import { MONSTERS_URL, type MonsterDef } from './gameplay/Monster';
 import { PORTALS_URL, parsePortals } from './gameplay/Travel';
 import { BIOMES_URL, biomeTextures, type Biome } from './map/Biome';
 import { MAP_IDS, MAPS_URL, parseMaps } from './map/Maps';
+import { parseTerrain, TERRAIN_URL } from './map/Terrain';
 import { createStorage } from './save/Storage';
 
 const app = new Application();
@@ -23,13 +24,14 @@ app.renderer.events.cursorStyles.default = 'url(/assets/ui/cursor.png) 1 1, auto
 await Assets.init({ manifest });
 await Assets.loadBundle('game');
 
-// Both maps of the run live at once, so the textures of both biomes are loaded.
+// All locations of the run may be visited, so the textures of every location biome are loaded.
 const biomes = await Assets.load<Record<string, Biome>>(BIOMES_URL);
-const maps = parseMaps(await Assets.load<unknown>(MAPS_URL), biomes);
+const terrain = parseTerrain(await Assets.load<unknown>(TERRAIN_URL));
+const maps = parseMaps(await Assets.load<unknown>(MAPS_URL), biomes, terrain);
 const portals = parsePortals(await Assets.load<unknown>(PORTALS_URL));
 await Assets.load([...new Set(MAP_IDS.flatMap((id) => biomeTextures(biomes[maps[id].biome])))]);
-// Not in the bundle either: without these files render.ts draws the portal, circle and waystone.
-for (const name of ['portal', 'circle', 'waystone']) {
+// Not in the bundle either: without these files render.ts draws the portal, circle, waystone, passage.
+for (const name of ['portal', 'circle', 'waystone', 'passage']) {
   await Assets.load({ alias: `portal_${name}`, src: `assets/atlases/portal/${name}.png` }).catch(
     () => console.warn(`portal/${name}.png not found, drawn as a placeholder`),
   );
@@ -51,6 +53,7 @@ const gold = await storage.loadGold();
 const items = restoreItems(await storage.loadInventory(), itemData);
 const equipped = restoreEquipment(await storage.loadEquipment(), itemData, inventory, items);
 const hero = restoreHero(await storage.loadHero(), leveling);
+const waystones = await storage.loadWaystones();
 
 new Game(
   app,
@@ -67,4 +70,6 @@ new Game(
   items,
   equipped,
   hero,
+  terrain,
+  waystones,
 ).start();

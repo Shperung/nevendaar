@@ -1,3 +1,5 @@
+import type { MapId } from '../map/Maps';
+
 /** Snapshot written by Pixi event handlers, consumed by the input system each fixed step. */
 export const Input = {
   /** Last click in world-container screen space (origin = world (0,0)), or null. */
@@ -12,4 +14,6 @@ export const Input = {
   equip: [] as { uid: number; to: string }[],
   /** Town portal requested (T or the panel medallion); the portal system starts or cancels the cast. */
   portal: false,
+  /** Location picked on the world map in travel mode; the portal system turns it into a waystone trip. */
+  travel: null as MapId | null,
 };

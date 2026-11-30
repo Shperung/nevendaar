@@ -43,8 +43,10 @@ public/assets/
   atlases/portal/ спільні спрайти порталу, кола телепорту й Каменя шляху
   ui/           текстури HUD (бічна панель, медальйони, іконки) у 2× дизайн-px, курсор
   ui/items/     іконки артефактів 128×128 (`item_<base>`, `unique_<id>` — поле `icon` в items.json)
+  ui/worldmap/  картина карти світу `map.jpg` і піни (поки немає — CSS-placeholder)
   data/         items.json, affixes.json, monsters.json, skills.json, biomes.json, leveling.json,
-                maps.json (локації), portals.json (параметри порталу)
+                maps.json (локації), portals.json (параметри порталу),
+                terrain.json (шаблони генерації локацій, структури, акценти біомів)
   audio/
 src/
   main.ts            лише бутстрап — створити Pixi app, завантажити маніфест, стартувати Game
@@ -55,7 +57,8 @@ src/
     events.ts        типізована черга подій (переходи між локаціями)
     components/      один файл на компонент, bitECS defineComponent
     systems/         один файл на систему, чисті функції (world) => void
-  map/               TiledLoader, IsoMath, Pathfinder, FogOfWar, Maps (maps.json)
+  map/               TiledLoader, IsoMath, Pathfinder, FogOfWar, Maps (maps.json),
+                     Terrain (terrain.json) + TerrainGen (генератор бойових локацій, без Pixi)
   gameplay/          ItemGenerator, StatCalc, SkillTree, DungeonGen, Travel (чисті, тестовані)
   ui/                Pixi-HUD (Hud, Tooltip, Medallion) + DOM-вікна (`*Window.ts` + однойменний `.css`)
   assets/manifest.ts бандли Pixi Assets
@@ -80,7 +83,8 @@ tests/               Vitest-специфікації, що дзеркалять 
 - Компоненти — прості структури bitECS `defineComponent`: `Position {x,y}`, `Velocity`, `Sprite`,
   `Health`, `Stats`, `Inventory`, `AI`, `Projectile`, `Loot`, `Player`, `Lifetime`. `Attack {min, max, level}` —
   діапазон удару й рівень атакуючого (для броні); броня, вампіризм і здоров'я за вбивство героя — `CombatStats`.
-  Переходи: `Gate {kind, approach}` (портал / Камінь шляху), `GateTarget` (герой іде до входу), `Casting` (канал порталу).
+  Переходи: `Gate {kind, approach, to, awake}` (портал / Камінь шляху / Прохід; `to` — індекс у `MAP_IDS` цілі
+  Проходу, `awake` — Камінь пробуджено), `GateTarget` (герой іде до входу), `Casting` (канал порталу).
 - Порядок виконання систем оголошується один раз в `ecs/world.ts`:
   `input → equipment → ai → movement → combat → portal → projectiles → loot → lifetime → animation → render`.
   `equipment` застосовує команди вікна з `Input.equip` і перераховує стати героя лише при зміні екіпіровки
@@ -104,22 +108,42 @@ tests/               Vitest-специфікації, що дзеркалять 
 ### Ландшафти (біоми)
 - Біом = безшовна текстура ґрунту + відтінок + варіанти спрайтів перешкод; описується в `biomes.json`,
  тип — `src/map/Biome.ts`. Новий ландшафт = нова тека `atlases/{biome}/` + запис у JSON, без змін у коді.
-- Перешкоди поділені на іменовані набори (`rocks`, `forest`, ...): кожна зв'язна група заблокованих тайлів
- бере один набір, варіант спрайта в ній обирається детерміновано за координатами тайла. Для ASCII-карт
- (`maps.json`) набір на тайл задає легенда (`#` → `rocks`, `T` → `forest`, ...).
-- Завантажуються текстури біомів обох карт забігу (місто + бойова).
+- Перешкоди поділені на **ролі тайлів**, спільні для всіх біомів: `rocks`, `stones`, `forest`, `water`, `ruins`
+ (обов'язкові, перевіряє `tests/map/Biome.test.ts`), опційні `accent` і `graves`. Генератор і структури оперують
+ ролями, тож один шаблон працює в будь-якому біомі; структура з роллю, якої в біомі немає, пропускається.
+ Варіант спрайта обирається детерміновано за координатами тайла. Для ASCII-карт (`maps.json`) роль на тайл задає
+ легенда (`#` → `rocks`, `T` → `forest`, ...). Без ролей на тайлах зв'язна група бере один випадковий набір.
+- Варіант перешкоди може мати `tint` (placeholder-перефарбування чужої текстури); біом — `faction {name, color}`
+ (підпис і колір регіону на карті світу) і `patches` (прохідні декалі ґрунту, що лягають за `map.patches`).
+- Завантажуються текстури біомів усіх локацій забігу.
 - Сирі генерації — в `art/concepts/terrain/`; `tools/keyCutout.ts` вирізає фон (`green`, `magenta` для
  зелених об'єктів як дерева, або `sampled` — фон за кольором кутів, коли генератор дав «не чисту» magenta),
  `tools/seamless.ts` робить текстуру безшовною.
 
 ### Локації й портали
-- Локації описані в `maps.json` (`parseMaps`): місто «Притулок» (ASCII-карта, `safe` — без монстрів і луту) і
- бойова «Пустка». Кожна локація — окремий bitECS-світ зі своїм героєм (`core/Location.ts`); неактивний світ не
- крокує (заморожений).
+- Локації описані в `maps.json` (`parseMaps`), порядок і id — `MAP_IDS` у `map/Maps.ts`: місто «Притулок»
+ (ASCII-карта, `safe` — без монстрів і луту) і ланцюжок бойових зон `heath → wilds → barrows → cinders`
+ (`depth` 1–4, шаблон `gen`, `monsters`, Проходи `exit`/`back`, `unlocked`, `pin` на карті світу). Глибина зони йде
+ в табличку на панелі й в `ilvl` (`spawnMonster(..., depth)`); у місті глибини немає («—»).
+- Бойова карта генерується `map/TerrainGen.ts` («поле + структури»: рамка, ворота, дорога, річки з бродом,
+ структури й акценти біому, розсип і `patches`, засипання кишень, повтор з `seed + 1`) із сіда
+ `seedFor(runSeed, id)`, тож не залежить від порядку відвідин; зграї (лігва першими) — `packs.per1000` шаблону.
+- Кожна локація — окремий bitECS-світ зі своїм героєм (`core/Location.ts`); бойові створюються ліниво при першому
+ вході (`Game.ensure`), неактивний світ не крокує (заморожений).
 - Перехід — лише в `Game`: подія з `Events` → `resolveTravel` (`gameplay/Travel.ts`) → `syncHero` → fade.
  Новий стан героя (компонент чи side-map) обов'язково додавати в `syncHero` (`tests/ecs/world.test.ts`).
 - Старт і воскресіння — у місті; вхід у місто лікує. Портал (канал `portals.json → castTime`, хоткей T) відкриває
- пару «місце касту ↔ коло в місті»; вхід у портал з міста закриває пару.
+ пару «місце касту ↔ коло в місті» з будь-якої бойової зони (`TravelState.pair.at`); вхід у портал з міста
+ закриває пару.
+- Камінь шляху стоїть біля входу кожної локації й пробуджується, коли герой підходить на сусідній тайл (подія
+ `wake`); пробуджені зберігаються через `Storage.saveWaystones` (місто й `unlocked` — завжди). Вхід у Камінь —
+ подія `atlas`: карта світу в режимі подорожі, клік по піну пише `Input.travel`, система `portal` дає
+ `waystone {to}`. Прохід (`passage {to}`) ставить героя біля парного Проходу цілі, а без нього — біля її Каменя.
+
+### Карта світу
+- `ui/WorldMapWindow.ts` (`<dialog>`, Tab / медальйон «Велика карта», Esc, хрестик): регіони фракцій, дороги й піни;
+ вміст рахує чистий `ui/WorldMapLayout.ts` (тести в `tests/ui/`). Tab — лише перегляд; подорож — від Каменя.
+ Поки відкрита карта, I ігнорується; поки відкритий інвентар — Tab.
 
 ### UI-арт
 - Декор бічної панелі — растрові спрайти з `public/assets/ui/`, намальовані в 2× (`UI_ART_SCALE = 0.5`),
@@ -137,7 +161,7 @@ tests/               Vitest-специфікації, що дзеркалять 
 
 ### Лут і стати
 - Рівні рідкості: `common, magic, rare, unique`. Пули афіксів — в `affixes.json`, бази й unique — в `items.json`.
-- Генерація артефакту — `gameplay/ItemGenerator.ts` (`rollItem`, `ilvl` = рівень монстра + глибина − 1);
+- Генерація артефакту — `gameplay/ItemGenerator.ts` (`rollItem`, `ilvl` = рівень монстра + глибина зони − 1);
   зберігається лише результат ролу.
 - Лут на землі — `GoldPile` + side-map `SackItems` (є артефакти → мішечок); список артефактів героя —
   side-map `Backpack` (порядок підбору), зберігається через `Storage.saveInventory`.

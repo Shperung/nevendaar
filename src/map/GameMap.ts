@@ -5,6 +5,8 @@ export interface GameMap {
   grid: number[][];
   /** sets[ty][tx]: fixed biome obstacle set of a blocked tile (null elsewhere); absent = picked by cluster. */
   sets?: (string | null)[][];
+  /** Walkable tiles (integer coordinates) under a biome ground decal. */
+  patches?: Tile[];
 }
 
 /**
@@ -67,20 +69,28 @@ export interface PackOptions {
   /** No pack member is closer than `minDist` tiles to `avoid`. */
   avoid: Tile;
   minDist: number;
+  /** Lair tiles: they get the first packs, each of `maxSize`. */
+  lairs?: Tile[];
 }
 
 /**
- * Picks up to `count` packs of distinct walkable tiles: random centers kept `spacing` apart,
- * each filled with tiles reachable from the center within `radius`, so walls never split a pack.
- * Returns tile centers.
+ * Picks up to `count` packs of distinct walkable tiles: lairs first, then random centers, all kept
+ * `spacing` apart, each filled with tiles reachable from the center within `radius`, so walls never
+ * split a pack. Returns tile centers.
  */
 export function floorPacks(map: GameMap, o: PackOptions, rng: () => number): Tile[][] {
   const centers: Tile[] = [];
   const packs: Tile[][] = [];
+  const lairs = o.lairs ?? [];
   // Bounded attempts so a crowded map can't loop forever.
-  for (let attempt = 0; attempt < o.count * 20 && packs.length < o.count; attempt++) {
-    const tx = Math.floor(rng() * map.width);
-    const ty = Math.floor(rng() * map.height);
+  for (
+    let attempt = 0;
+    attempt < lairs.length + o.count * 20 && packs.length < o.count;
+    attempt++
+  ) {
+    const lair = attempt < lairs.length ? lairs[attempt] : null;
+    const tx = Math.floor(lair ? lair.x : rng() * map.width);
+    const ty = Math.floor(lair ? lair.y : rng() * map.height);
     const c = { x: tx + 0.5, y: ty + 0.5 };
     if (!isWalkable(map, tx, ty)) continue;
     if (Math.hypot(c.x - o.avoid.x, c.y - o.avoid.y) <= o.minDist + o.radius) continue;
@@ -88,7 +98,8 @@ export function floorPacks(map: GameMap, o: PackOptions, rng: () => number): Til
     centers.push(c);
 
     const near = reachableWithin(map, tx, ty, o.radius);
-    const size = Math.min(near.length, o.minSize + Math.floor(rng() * (o.maxSize - o.minSize + 1)));
+    const want = lair ? o.maxSize : o.minSize + Math.floor(rng() * (o.maxSize - o.minSize + 1));
+    const size = Math.min(near.length, want);
     // Partial Fisher–Yates: the first `size` entries become a uniform random subset.
     for (let i = 0; i < size; i++) {
       const j = i + Math.floor(rng() * (near.length - i));

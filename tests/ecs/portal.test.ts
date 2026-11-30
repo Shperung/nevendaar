@@ -128,6 +128,7 @@ describe('portal system: gates', () => {
   beforeEach(() => {
     Events.length = 0;
     Input.portal = false;
+    Input.travel = null;
   });
 
   it('enters a targeted portal within enterRadius only', () => {
@@ -142,9 +143,10 @@ describe('portal system: gates', () => {
     expect(hasComponent(world, GateTarget, hero)).toBe(false);
   });
 
-  it('enters a targeted waystone from a neighboring tile only', () => {
+  it('enters a targeted waystone from a neighboring tile only and opens the atlas', () => {
     const { world, hero, step } = setup();
     const stone = spawnGate(world, GateKind.Waystone, 6.5, 4.5, { x: 5.5, y: 4.5 });
+    Gate.awake[stone] = 1;
     target(world, hero, stone);
     Position.x[hero] = 4.5;
     Position.y[hero] = 4.5;
@@ -152,7 +154,50 @@ describe('portal system: gates', () => {
     expect(Events).toEqual([]);
     Position.x[hero] = 5.5;
     step();
-    expect(Events).toEqual([{ kind: 'waystone' }]);
+    expect(Events).toEqual([{ kind: 'atlas' }]);
+  });
+
+  it('enters a targeted passage and pushes its target', () => {
+    const { world, hero, step } = setup();
+    const passage = spawnGate(world, GateKind.Passage, 4.5, 4.5, { x: 3.5, y: 4.5 }, 3);
+    target(world, hero, passage);
+    step();
+    expect(Events).toEqual([{ kind: 'passage', to: 'barrows' }]);
+    expect(hasComponent(world, GateTarget, hero)).toBe(false);
+  });
+
+  it('wakes a sleeping waystone once when the hero comes next to it', () => {
+    const { world, hero, step } = setup();
+    const stone = spawnGate(world, GateKind.Waystone, 6.5, 4.5, { x: 5.5, y: 4.5 });
+    step();
+    expect(Gate.awake[stone]).toBe(0);
+    expect(Events).toEqual([]);
+    Position.x[hero] = 5.5;
+    step(3);
+    expect(Gate.awake[stone]).toBe(1);
+    expect(Events).toEqual([{ kind: 'wake' }]);
+  });
+
+  it('a dead hero wakes nothing', () => {
+    const { world, hero, step } = setup();
+    const stone = spawnGate(world, GateKind.Waystone, 4.5, 4.5, { x: 3.5, y: 4.5 });
+    addComponent(world, Dead, hero);
+    step();
+    expect(Gate.awake[stone]).toBe(0);
+  });
+
+  it('a travel pick becomes a waystone trip for a living hero only', () => {
+    const { world, hero, step } = setup();
+    Input.travel = 'wilds';
+    step();
+    expect(Input.travel).toBeNull();
+    expect(Events).toEqual([{ kind: 'waystone', to: 'wilds' }]);
+    Events.length = 0;
+    addComponent(world, Dead, hero);
+    Input.travel = 'heath';
+    step();
+    expect(Input.travel).toBeNull();
+    expect(Events).toEqual([]);
   });
 
   it('ignores a gate the hero is not walking to', () => {

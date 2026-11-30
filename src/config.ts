@@ -12,9 +12,8 @@ export const HERO_HP = 100;
 export const ARMOR = { k: 30, cap: 0.75 };
 /** Every landed hit deals at least this much, whatever the armor. */
 export const MIN_HIT = 1;
-/** Hero name and dungeon depth shown by the HUD and the inventory window (no dungeon yet). */
+/** Hero name shown by the HUD and the inventory window. */
 export const HERO_NAME = 'Вотан';
-export const DEPTH = 1;
 /** How long an interrupted town portal ring flashes red (seconds). */
 export const CAST_FAIL_FLASH = 0.5;
 /** Monsters stop chasing once the hero is this many times their aggro range away. */
@@ -25,9 +24,11 @@ export const UNIT_HEIGHT = 110;
 export const HOLD_REPATH_INTERVAL = 0.1;
 /** Camera scrolls once the hero passes this fraction of the screen (and 1 - this on the opposite side). */
 export const CAMERA_EDGE = 0.7;
-/** Monster packs on the test map. Spacing must stay > 2 × radius so packs never overlap (tiles). */
+/**
+ * Monster packs of a zone (their count comes from the terrain template).
+ * Spacing must stay > 2 × radius so packs never overlap (tiles).
+ */
 export const MONSTER_PACKS = {
-  count: 600,
   minSize: 3,
   maxSize: 7,
   radius: 2.5,

@@ -16,7 +16,9 @@ import { Path } from '../../src/ecs/components/Path';
 import { Position } from '../../src/ecs/components/Position';
 import { Wallet } from '../../src/ecs/components/Wallet';
 import { createEquipmentSystem } from '../../src/ecs/systems/equipment';
-import { createGameWorld, spawnHero, syncHero } from '../../src/ecs/world';
+import { ItemDrop } from '../../src/ecs/components/ItemDrop';
+import { createGameWorld, spawnHero, spawnMonster, syncHero } from '../../src/ecs/world';
+import MONSTERS from '../../public/assets/data/monsters.json';
 import { parseInventory } from '../../src/gameplay/Inventory';
 import { parseItemData, type Item } from '../../src/gameplay/Items';
 import { parseLeveling } from '../../src/gameplay/Leveling';
@@ -32,6 +34,17 @@ const HELM: Item = {
   affixes: [{ id: 'hallowed', tier: 0, value: 15 }],
 };
 const CLEAVER: Item = { uid: 2, base: 'notched_cleaver', rarity: 'common', ilvl: 1, affixes: [] };
+
+describe('spawnMonster', () => {
+  it('drops artifacts at ilvl = monster level + depth − 1', () => {
+    const world = createGameWorld();
+    const def = MONSTERS.skeleton;
+    const drop = { rolls: 1, chance: 0.5 };
+    expect(ItemDrop.ilvl[spawnMonster(world, 1, 1, 1, 0, def, undefined, drop)]).toBe(def.level);
+    const deep = spawnMonster(world, 1, 1, 1, 0, def, undefined, drop, 3);
+    expect(ItemDrop.ilvl[deep]).toBe(def.level + 2);
+  });
+});
 
 describe('syncHero', () => {
   it('moves gold, progress, health and the same inventory objects to the other world hero', () => {

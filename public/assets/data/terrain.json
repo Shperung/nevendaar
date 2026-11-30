@@ -1,0 +1,116 @@
+{
+  "templates": {
+    "field": {
+      "size": { "w": 128, "h": 96 },
+      "entry": "W",
+      "border": { "size": 3, "wobble": 2 },
+      "road": { "width": 3, "wiggle": 12 },
+      "rivers": [],
+      "structures": [
+        { "id": "peaks", "count": [1, 2] },
+        { "id": "crag", "count": [5, 8] },
+        { "id": "pond", "count": [1, 2] },
+        { "id": "ruins", "count": [1, 2] },
+        { "id": "boulders", "count": [8, 14] },
+        { "id": "clearing", "count": [2, 3] }
+      ],
+      "scatter": { "density": 0.16, "roles": { "rocks": 2, "forest": 1 }, "patches": 0.1 },
+      "walkable": [0.55, 0.8],
+      "packs": { "per1000": 6 }
+    },
+    "valley": {
+      "size": { "w": 112, "h": 112 },
+      "entry": "S",
+      "border": { "size": 4, "wobble": 3 },
+      "road": { "width": 3, "wiggle": 16 },
+      "rivers": [{ "width": 2 }],
+      "structures": [
+        { "id": "grove", "count": [7, 10] },
+        { "id": "pond", "count": [1, 2] },
+        { "id": "boulders", "count": [4, 8] },
+        { "id": "ruins", "count": [1, 1] },
+        { "id": "clearing", "count": [2, 4] }
+      ],
+      "scatter": { "density": 0.16, "roles": { "forest": 3, "stones": 1 }, "patches": 0.15 },
+      "walkable": [0.5, 0.75],
+      "packs": { "per1000": 7 }
+    }
+  },
+  "accents": {
+    "vale": [{ "id": "hamlet", "count": [1, 1] }],
+    "blight": [
+      { "id": "obelisk_ring", "count": [1, 2] },
+      { "id": "graveyard", "count": [1, 2] }
+    ],
+    "cinder": [{ "id": "crystal_field", "count": [2, 4] }]
+  },
+  "structures": {
+    "grove": {
+      "legend": { "F": "forest", "f": { "role": "forest", "chance": 0.5 } },
+      "rows": ["  f f f  ", " fFFFFFf ", "fFFFFFFFf", "fFFFFFFFf", " fFFFFFf ", "  f f f  "]
+    },
+    "crag": {
+      "legend": { "R": "rocks", "r": { "role": "rocks", "chance": 0.5 }, ".": "floor" },
+      "rows": ["  rRR rr  ", " rRRR.RRr ", "rRRRR.RRRr", " rRRR.RRR ", "  rRR.Rr  "]
+    },
+    "peaks": {
+      "legend": { "R": "rocks", "r": { "role": "rocks", "chance": 0.6 }, ".": "floor" },
+      "rows": [
+        "   rR      Rr     ",
+        "  rRRRr  rRRRRr   ",
+        " rRRRRRr.rRRRRRRr ",
+        "rRRRRRRR.RRRRRRRRr",
+        " rRRRRRr.rRRRRRRr ",
+        "  rRRRr  rRRRRr   ",
+        "   rr      rRr    "
+      ]
+    },
+    "boulders": {
+      "legend": { "S": "stones", "s": { "role": "stones", "chance": 0.5 } },
+      "rows": ["S   s  ", "  SS  s", "s    S ", " S s   "]
+    },
+    "pond": {
+      "legend": { "W": "water", "s": { "role": "stones", "chance": 0.6 } },
+      "rows": ["  sWWs  ", " sWWWWWs", "sWWWWWWW", " WWWWWWs", "  sWWs  "]
+    },
+    "ruins": {
+      "legend": { "#": "ruins", "r": { "role": "ruins", "chance": 0.5 }, ".": "floor" },
+      "rows": ["##r# ##", "#.....r", "r.....#", " ..... ", "#.....#", "##r#r##"]
+    },
+    "clearing": {
+      "tags": ["lair"],
+      "legend": { "t": { "role": "forest", "chance": 0.6 }, ".": "floor" },
+      "rows": [
+        "  t . t  ",
+        " t.....t ",
+        "t.......t",
+        ".........",
+        "t.......t",
+        " t.....t ",
+        "  t . t  "
+      ]
+    },
+    "crystal_field": {
+      "legend": { "A": { "role": "accent", "chance": 0.8 }, "L": "water", ".": "floor" },
+      "rows": ["  A  A  ", " A.LL.A ", "A.LLLL.A", " A.LL.A ", "  A  A  "]
+    },
+    "obelisk_ring": {
+      "tags": ["lair"],
+      "legend": { "A": "accent", ".": "floor" },
+      "rows": ["  A.A  ", " ..... ", "A.....A", " ..... ", "  A.A  "]
+    },
+    "graveyard": {
+      "legend": {
+        "G": { "role": "graves", "chance": 0.8 },
+        "#": "ruins",
+        "r": { "role": "ruins", "chance": 0.5 },
+        ".": "floor"
+      },
+      "rows": ["#r#r #r#", "r......r", "#.G.G..#", " ..G.G. ", "#.G.G..#", "r#r ##r#"]
+    },
+    "hamlet": {
+      "legend": { "H": "ruins", "t": { "role": "forest", "chance": 0.6 }, ".": "floor" },
+      "rows": [" t     t ", " HH   HH ", " HH...HH ", "  .....  ", "t  HH.  t", "   HH    "]
+    }
+  }
+}

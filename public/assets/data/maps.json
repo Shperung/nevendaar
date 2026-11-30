@@ -3,10 +3,11 @@
     "name": "Притулок",
     "biome": "vale",
     "safe": true,
+    "pin": { "x": 0.16, "y": 0.78 },
     "legend": { "#": "rocks", "T": "forest", "~": "water" },
     "spawn": { "x": 16.5, "y": 10.5 },
     "portal": { "x": 15.5, "y": 9.5 },
-    "waystone": { "x": 15.5, "y": 18.5, "to": "wilds" },
+    "waystone": { "x": 15.5, "y": 18.5 },
     "rows": [
       "################################",
       "######TT..........TTT###########",
@@ -32,10 +33,47 @@
       "################################"
     ]
   },
+  "heath": {
+    "name": "Вересовий Діл",
+    "biome": "vale",
+    "safe": false,
+    "depth": 1,
+    "gen": "valley",
+    "monsters": ["skeleton", "zombie", "necro_warrior"],
+    "unlocked": true,
+    "exit": { "to": "wilds" },
+    "pin": { "x": 0.27, "y": 0.52 }
+  },
   "wilds": {
     "name": "Пустка",
     "biome": "snow",
     "safe": false,
-    "waystone": { "to": "town" }
+    "depth": 2,
+    "gen": "field",
+    "monsters": ["skeleton", "zombie", "necro_warrior"],
+    "exit": { "to": "barrows" },
+    "back": { "to": "heath" },
+    "pin": { "x": 0.46, "y": 0.2 }
+  },
+  "barrows": {
+    "name": "Тлінні Кургани",
+    "biome": "blight",
+    "safe": false,
+    "depth": 3,
+    "gen": "field",
+    "monsters": ["skeleton", "zombie", "necro_warrior"],
+    "exit": { "to": "cinders" },
+    "back": { "to": "wilds" },
+    "pin": { "x": 0.76, "y": 0.36 }
+  },
+  "cinders": {
+    "name": "Згарище",
+    "biome": "cinder",
+    "safe": false,
+    "depth": 4,
+    "gen": "valley",
+    "monsters": ["skeleton", "zombie", "necro_warrior"],
+    "back": { "to": "barrows" },
+    "pin": { "x": 0.72, "y": 0.78 }
   }
 }

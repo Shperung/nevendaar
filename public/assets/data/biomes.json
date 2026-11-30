@@ -1,5 +1,6 @@
 {
   "snow": {
+    "faction": { "name": "Кам'яні Клани", "color": "#8fa6bf" },
     "ground": { "texture": "snow/ground.jpg", "tint": "#dde3ec" },
     "obstacles": {
       "rocks": [
@@ -8,14 +9,29 @@
         { "texture": "snow/rock_2.png", "width": 120, "anchorY": 0.9 },
         { "texture": "snow/rock_3.png", "width": 165, "anchorY": 0.9 }
       ],
+      "stones": [
+        { "texture": "snow/rock_0.png", "width": 90, "anchorY": 0.9 },
+        { "texture": "snow/rock_2.png", "width": 85, "anchorY": 0.9 },
+        { "texture": "snow/rock_3.png", "width": 95, "anchorY": 0.9 }
+      ],
       "forest": [
         { "texture": "snow/tree_0.png", "width": 105, "anchorY": 0.97 },
         { "texture": "snow/tree_1.png", "width": 135, "anchorY": 0.95 },
         { "texture": "snow/tree_2.png", "width": 120, "anchorY": 0.95 }
+      ],
+      "water": [
+        { "texture": "vale/water_0.png", "width": 150, "anchorY": 0.5, "tint": "#bcd8f0" },
+        { "texture": "vale/water_1.png", "width": 150, "anchorY": 0.5, "tint": "#bcd8f0" },
+        { "texture": "vale/water_2.png", "width": 150, "anchorY": 0.5, "tint": "#bcd8f0" }
+      ],
+      "ruins": [
+        { "texture": "snow/rock_1.png", "width": 110, "anchorY": 0.9, "tint": "#a8a49c" },
+        { "texture": "snow/rock_3.png", "width": 105, "anchorY": 0.9, "tint": "#a8a49c" }
       ]
     }
   },
   "vale": {
+    "faction": { "name": "Сонячна Корона", "color": "#c8a24a" },
     "ground": { "texture": "vale/ground.jpg", "tint": "#ffffff" },
     "obstacles": {
       "rocks": [
@@ -23,6 +39,10 @@
         { "texture": "vale/crag_1.png", "width": 180, "anchorY": 0.92 },
         { "texture": "vale/crag_2.png", "width": 185, "anchorY": 0.92 },
         { "texture": "vale/crag_3.png", "width": 195, "anchorY": 0.92 }
+      ],
+      "stones": [
+        { "texture": "vale/crag_1.png", "width": 95, "anchorY": 0.92, "tint": "#b8c0a0" },
+        { "texture": "vale/crag_2.png", "width": 90, "anchorY": 0.92, "tint": "#b8c0a0" }
       ],
       "forest": [
         { "texture": "vale/tree_0.png", "width": 140, "anchorY": 0.95 },
@@ -35,6 +55,79 @@
         { "texture": "vale/water_0.png", "width": 150, "anchorY": 0.5 },
         { "texture": "vale/water_1.png", "width": 150, "anchorY": 0.5 },
         { "texture": "vale/water_2.png", "width": 150, "anchorY": 0.5 }
+      ],
+      "ruins": [
+        { "texture": "vale/crag_0.png", "width": 120, "anchorY": 0.92, "tint": "#e0d4bc" },
+        { "texture": "vale/crag_3.png", "width": 125, "anchorY": 0.92, "tint": "#e0d4bc" }
+      ]
+    }
+  },
+  "blight": {
+    "faction": { "name": "Тихий Двір", "color": "#7c9a52" },
+    "ground": { "texture": "vale/ground.jpg", "tint": "#6e665a" },
+    "obstacles": {
+      "rocks": [
+        { "texture": "snow/rock_0.png", "width": 170, "anchorY": 0.9, "tint": "#8a8680" },
+        { "texture": "snow/rock_1.png", "width": 160, "anchorY": 0.9, "tint": "#8a8680" },
+        { "texture": "snow/rock_3.png", "width": 165, "anchorY": 0.9, "tint": "#8a8680" }
+      ],
+      "stones": [
+        { "texture": "snow/rock_0.png", "width": 90, "anchorY": 0.9, "tint": "#8a8680" },
+        { "texture": "snow/rock_2.png", "width": 85, "anchorY": 0.9, "tint": "#8a8680" }
+      ],
+      "forest": [
+        { "texture": "snow/tree_0.png", "width": 105, "anchorY": 0.97, "tint": "#5c5650" },
+        { "texture": "snow/tree_1.png", "width": 135, "anchorY": 0.95, "tint": "#5c5650" },
+        { "texture": "snow/tree_2.png", "width": 120, "anchorY": 0.95, "tint": "#5c5650" }
+      ],
+      "water": [
+        { "texture": "vale/water_0.png", "width": 150, "anchorY": 0.5, "tint": "#2a2a26" },
+        { "texture": "vale/water_1.png", "width": 150, "anchorY": 0.5, "tint": "#2a2a26" },
+        { "texture": "vale/water_2.png", "width": 150, "anchorY": 0.5, "tint": "#2a2a26" }
+      ],
+      "ruins": [
+        { "texture": "snow/rock_1.png", "width": 105, "anchorY": 0.9, "tint": "#7a7670" },
+        { "texture": "snow/rock_3.png", "width": 100, "anchorY": 0.9, "tint": "#7a7670" }
+      ],
+      "accent": [
+        { "texture": "portal/waystone.png", "width": 70, "anchorY": 0.92, "tint": "#7dff9a" }
+      ],
+      "graves": [
+        { "texture": "snow/rock_2.png", "width": 60, "anchorY": 0.9, "tint": "#8a8680" },
+        { "texture": "snow/rock_0.png", "width": 55, "anchorY": 0.9, "tint": "#8a8680" }
+      ]
+    }
+  },
+  "cinder": {
+    "faction": { "name": "Легіон Попелу", "color": "#8a2a1e" },
+    "ground": { "texture": "snow/ground.jpg", "tint": "#5a231c" },
+    "obstacles": {
+      "rocks": [
+        { "texture": "snow/rock_0.png", "width": 170, "anchorY": 0.9, "tint": "#2a2224" },
+        { "texture": "snow/rock_1.png", "width": 160, "anchorY": 0.9, "tint": "#2a2224" },
+        { "texture": "snow/rock_3.png", "width": 165, "anchorY": 0.9, "tint": "#2a2224" }
+      ],
+      "stones": [
+        { "texture": "snow/rock_0.png", "width": 90, "anchorY": 0.9, "tint": "#2a2224" },
+        { "texture": "snow/rock_2.png", "width": 85, "anchorY": 0.9, "tint": "#2a2224" }
+      ],
+      "forest": [
+        { "texture": "snow/tree_0.png", "width": 105, "anchorY": 0.97, "tint": "#3a2a24" },
+        { "texture": "snow/tree_1.png", "width": 135, "anchorY": 0.95, "tint": "#3a2a24" },
+        { "texture": "snow/tree_2.png", "width": 120, "anchorY": 0.95, "tint": "#3a2a24" }
+      ],
+      "water": [
+        { "texture": "vale/water_0.png", "width": 150, "anchorY": 0.5, "tint": "#ff6a2a" },
+        { "texture": "vale/water_1.png", "width": 150, "anchorY": 0.5, "tint": "#ff6a2a" },
+        { "texture": "vale/water_2.png", "width": 150, "anchorY": 0.5, "tint": "#ff6a2a" }
+      ],
+      "ruins": [
+        { "texture": "snow/rock_1.png", "width": 110, "anchorY": 0.9, "tint": "#1e1a1c" },
+        { "texture": "snow/rock_3.png", "width": 105, "anchorY": 0.9, "tint": "#1e1a1c" }
+      ],
+      "accent": [
+        { "texture": "vale/water_0.png", "width": 70, "anchorY": 0.5, "tint": "#d0302a" },
+        { "texture": "vale/water_2.png", "width": 65, "anchorY": 0.5, "tint": "#d0302a" }
       ]
     }
   }

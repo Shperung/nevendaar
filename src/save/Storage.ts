@@ -12,6 +12,7 @@ const GOLD_KEY = 'nevendaar.gold';
 const INVENTORY_KEY = 'nevendaar.inventory';
 const EQUIPMENT_KEY = 'nevendaar.equipment';
 const HERO_KEY = 'nevendaar.hero';
+const WAYSTONES_KEY = 'nevendaar.waystones';
 
 /**
  * The only access point to persistent storage. The API is async so the backend can move to
@@ -54,6 +55,12 @@ export function createStorage(backend: StorageBackend) {
     /** Saved hero progress as raw JSON (checked by restoreHero), or null. */
     loadHero: () => load(HERO_KEY),
     saveHero: (p: HeroProgress) => save(HERO_KEY, p),
+    /** Ids of the woken waystones (unknown ids are dropped by the caller); not an array reads as []. */
+    async loadWaystones(): Promise<string[]> {
+      const v = await load(WAYSTONES_KEY);
+      return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [];
+    },
+    saveWaystones: (ids: readonly string[]) => save(WAYSTONES_KEY, ids),
   };
 }
 

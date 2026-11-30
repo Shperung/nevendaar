@@ -76,6 +76,20 @@ describe('Storage', () => {
     expect(await storage.loadHero()).toBeNull();
   });
 
+  it('saves and loads the woken waystones; garbage reads as []', async () => {
+    const backend = memoryBackend();
+    const storage = createStorage(backend);
+    expect(await storage.loadWaystones()).toEqual([]);
+    await storage.saveWaystones(['town', 'heath', 'wilds']);
+    expect(await storage.loadWaystones()).toEqual(['town', 'heath', 'wilds']);
+    for (const raw of ['{', '5', '{"a":1}', 'null']) {
+      backend.data.set('nevendaar.waystones', raw);
+      expect(await storage.loadWaystones()).toEqual([]);
+    }
+    backend.data.set('nevendaar.waystones', '["wilds", 3, null]');
+    expect(await storage.loadWaystones()).toEqual(['wilds']);
+  });
+
   it('round-trips arbitrary JSON values', async () => {
     const storage = createStorage(memoryBackend());
     await storage.save('k', { a: [1, 2] });

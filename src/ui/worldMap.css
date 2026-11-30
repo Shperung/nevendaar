@@ -1,0 +1,317 @@
+/* World map window: 840 × 640 design px, scaled by --scale (set on resize); the picture is 800 × 520.
+   Placeholder look until /assets/ui/worldmap/map.jpg exists: a dark gradient with colored regions. */
+
+.wmap {
+  --gold: #e0b050;
+  --teal: #7fe0d8;
+  position: fixed;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  transform: scale(var(--scale, 1));
+  box-sizing: border-box;
+  width: 840px;
+  height: 640px;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 12px 20px 16px;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: #d8c8a0;
+  font-family: Georgia, serif;
+  border: 3px solid #3a3226;
+  background: url(/assets/ui/panel_stone.jpg) 0 0 / 128px 128px;
+  box-shadow:
+    inset 0 0 0 2px #6b5a3a,
+    inset 0 0 0 4px #15120e,
+    inset 0 0 40px rgb(0 0 0 / 0.6),
+    0 0 0 1px #000,
+    0 12px 60px rgb(0 0 0 / 0.9);
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity 120ms ease-out,
+    scale 120ms ease-out,
+    overlay 120ms allow-discrete,
+    display 120ms allow-discrete;
+}
+
+.wmap:not([open]) {
+  display: none;
+  opacity: 0;
+  scale: 0.97;
+}
+
+@starting-style {
+  .wmap[open] {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+.wmap::backdrop {
+  background: radial-gradient(ellipse at center, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.8));
+}
+
+.wmap,
+.wmap *,
+.wmap::backdrop {
+  cursor:
+    url(/assets/ui/cursor.png) 1 1,
+    auto;
+}
+
+.wmap-title {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+  text-shadow: 0 2px 3px #000;
+}
+
+.wmap-picture {
+  position: relative;
+  width: 800px;
+  height: 520px;
+  flex: none;
+  overflow: hidden;
+  border: 2px solid #6b5a3a;
+  box-shadow:
+    inset 0 0 60px rgb(0 0 0 / 0.9),
+    0 0 0 2px #15120e;
+  background: var(--art, radial-gradient(ellipse at 45% 50%, #3a3428 0%, #221e18 55%, #0e0c0a 100%))
+    center / cover;
+}
+
+/* Region: a soft colored blot with the faction name; unknown ones sink into grey fog. */
+.wmap-region {
+  position: absolute;
+  width: 360px;
+  height: 260px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--color) 55%, transparent) 0%,
+    color-mix(in srgb, var(--color) 20%, transparent) 50%,
+    transparent 72%
+  );
+  pointer-events: none;
+}
+
+.wmap-region.is-fog {
+  background: radial-gradient(
+    ellipse at center,
+    rgb(120 120 120 / 0.28) 0%,
+    rgb(80 80 80 / 0.18) 45%,
+    transparent 72%
+  );
+  filter: blur(4px);
+}
+
+.wmap-region-name {
+  position: absolute;
+  left: 50%;
+  top: 6%;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-size: 15px;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: color-mix(in srgb, var(--color) 60%, #f0e6cc);
+  text-shadow:
+    0 1px 2px #000,
+    0 0 6px #000;
+}
+
+.wmap-roads {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.wmap-roads line {
+  stroke: #b89a68;
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.wmap-roads line.is-dashed {
+  stroke: #6e6658;
+  stroke-dasharray: 6 8;
+  opacity: 0.6;
+}
+
+/* Pin: a round token at (left, top) with a caption under it. */
+.wmap-pin {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  translate: -50% -50%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.wmap-pin-mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 3px solid #8a6a3a;
+  background: radial-gradient(circle at 40% 35%, #5a5448, #24201a);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.8);
+  font-weight: bold;
+  font-size: 18px;
+  color: #9a9080;
+}
+
+.wmap-pin--zone .wmap-pin-mark::after {
+  content: '';
+  width: 10px;
+  height: 16px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: var(--color);
+  filter: brightness(1.4);
+}
+
+.wmap-pin--town .wmap-pin-mark::after {
+  content: '';
+  width: 14px;
+  height: 18px;
+  clip-path: polygon(
+    0 100%,
+    0 30%,
+    20% 30%,
+    20% 0,
+    40% 0,
+    40% 15%,
+    60% 15%,
+    60% 0,
+    80% 0,
+    80% 30%,
+    100% 30%,
+    100% 100%
+  );
+  background: #d8c8a0;
+}
+
+.wmap-pin--unknown .wmap-pin-mark {
+  border-color: #4a4438;
+  background: radial-gradient(circle at 40% 35%, #3a3630, #16140f);
+  opacity: 0.75;
+}
+
+.wmap-pin-label {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 4px);
+  translate: -50% 0;
+  white-space: nowrap;
+  font-size: 13px;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 4px #000;
+}
+
+.wmap-pin--unknown .wmap-pin-label {
+  color: #8a8270;
+  font-style: italic;
+}
+
+.wmap-pin.is-here::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  animation: wmap-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes wmap-pulse {
+  50% {
+    scale: 1.18;
+    opacity: 0.4;
+  }
+}
+
+.wmap-pin.is-clickable .wmap-pin-mark {
+  border-color: var(--gold);
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--gold) 70%, transparent),
+    0 2px 4px rgb(0 0 0 / 0.8);
+}
+
+.wmap-pin.is-clickable:hover .wmap-pin-mark {
+  filter: brightness(1.3);
+}
+
+.wmap-pin.is-clickable:hover .wmap-pin-label {
+  color: var(--gold);
+}
+
+/* Return portal of the open pair: a small teal oval beside the pin. */
+.wmap-pin-portal {
+  position: absolute;
+  left: calc(100% + 2px);
+  top: -6px;
+  width: 10px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #e8fffc 0%, var(--teal) 45%, #2f8f8a 100%);
+  box-shadow: 0 0 8px var(--teal);
+}
+
+.wmap-hint {
+  margin: 0;
+  min-height: 1.3em;
+  font-size: 15px;
+  font-style: italic;
+}
+
+.wmap-close {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  width: 40px;
+  height: 40px;
+  padding: 0 0 3px;
+  border: 0;
+  border-radius: 50%;
+  color: #d8c8a0;
+  font:
+    bold 24px/1 Georgia,
+    serif;
+  background: url(/assets/ui/medallion_normal.png) center / 100% 100%;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.8));
+}
+
+.wmap-close:hover {
+  background-image: url(/assets/ui/medallion_hover.png);
+}
+
+.wmap-close:active {
+  background-image: url(/assets/ui/medallion_pressed.png);
+  padding-top: 2px;
+}
+
+.wmap-close:focus,
+.wmap-pin:focus {
+  outline: none;
+}
+
+.wmap-close:focus-visible,
+.wmap-pin:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}

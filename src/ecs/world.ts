@@ -1,6 +1,6 @@
 import { addComponent, addEntity, createWorld, removeComponent, type IWorld } from 'bitecs';
 import { UnitId } from '../assets/manifest';
-import { DEPTH, HERO_ATTACK, HERO_HP, HERO_SPEED, MONSTER_LEASH_FACTOR } from '../config';
+import { HERO_ATTACK, HERO_HP, HERO_SPEED, MONSTER_LEASH_FACTOR } from '../config';
 import type { Equipped as Worn } from '../gameplay/Equipment';
 import type { InventoryDef } from '../gameplay/Inventory';
 import type { Item, ItemData } from '../gameplay/Items';
@@ -89,6 +89,7 @@ export function spawnGate(
   x: number,
   y: number,
   approach: Point,
+  to = 0,
 ): number {
   const eid = addEntity(world);
   addComponent(world, Position, eid);
@@ -98,6 +99,8 @@ export function spawnGate(
   Gate.kind[eid] = kind;
   Gate.approachX[eid] = approach.x;
   Gate.approachY[eid] = approach.y;
+  Gate.to[eid] = to;
+  Gate.awake[eid] = 0;
   return eid;
 }
 
@@ -170,6 +173,8 @@ export function spawnMonster(
   def: MonsterDef,
   gold?: GoldDef,
   items?: ItemDropDef,
+  /** Zone depth: artifacts drop at ilvl = monster level + depth − 1. */
+  depth = 1,
 ): number {
   const eid = addEntity(world);
   addComponent(world, Position, eid);
@@ -202,7 +207,7 @@ export function spawnMonster(
     addComponent(world, ItemDrop, eid);
     ItemDrop.rolls[eid] = items.rolls;
     ItemDrop.chance[eid] = items.chance;
-    ItemDrop.ilvl[eid] = def.level + DEPTH - 1;
+    ItemDrop.ilvl[eid] = def.level + depth - 1;
   }
   return eid;
 }

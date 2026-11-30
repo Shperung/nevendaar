@@ -11,7 +11,7 @@ import {
   type Texture,
 } from 'pixi.js';
 import { uiAlias } from '../assets/manifest';
-import { DEPTH, HERO_NAME, MINIMAP, PANEL_W, UI_ART_SCALE } from '../config';
+import { HERO_NAME, MINIMAP, PANEL_W, UI_ART_SCALE } from '../config';
 import { Medallion, type MedallionOptions } from './Medallion';
 import {
   bandYs,
@@ -95,7 +95,9 @@ export class Hud extends Container {
   readonly inventory: Medallion;
   /** Town portal cast; disabled on a safe map. */
   readonly portal: Medallion;
-  private readonly depthText = this.text(String(DEPTH), 13, INK, true);
+  /** World map toggle; shown pressed while the window is open. */
+  readonly worldMap: Medallion;
+  private readonly depthText = this.text('—', 13, INK, true);
   private shown = { gold: -1, hp: -1, maxHp: -1, level: -1, xp: -1, xpNext: -1, maxLevel: -1 };
 
   constructor(
@@ -103,6 +105,7 @@ export class Hud extends Container {
     portrait: Texture,
     onInventory: () => void,
     onPortal: () => void,
+    onWorldMap: () => void,
   ) {
     super({ eventMode: 'static' });
     this.edges[1].scale.x = -UI_ART_SCALE;
@@ -128,7 +131,7 @@ export class Hud extends Container {
       this.fullscreen.setTitle(on ? 'Вийти з повного екрана' : 'Повний екран');
     });
     this.drawCrown();
-    this.drawMinimapFrame();
+    this.worldMap = this.drawMinimapFrame(onWorldMap);
     // Mirrors the big map medallion on the other side of the minimap.
     this.portal = this.medallion('minimap', 170, 148, {
       icon: 'portal',
@@ -255,7 +258,8 @@ export class Hud extends Container {
     this.medallion('crown', 166, 46, { icon: 'bell', size: 22, title: 'Звук', stub: true });
   }
 
-  private drawMinimapFrame(): void {
+  /** Returns the world map medallion. */
+  private drawMinimapFrame(onWorldMap: () => void): Medallion {
     const { w, h } = MINIMAP;
     const x = MINIMAP_X;
     const y = MINIMAP_Y;
@@ -263,12 +267,13 @@ export class Hud extends Container {
     this.minimapSlot.position.set(x, y);
     // The frame's window is transparent, so the map goes under it.
     this.blocks.minimap.addChild(back, this.minimapSlot, art('frame_minimap', x - 8, y - 8));
-    this.medallion('minimap', 30, 148, {
+    return this.medallion('minimap', 30, 148, {
       icon: 'compass',
       size: 11,
       title: 'Велика карта',
       hotkey: 'Tab',
-      stub: true,
+      note: 'Подорожувати можна від Каменя шляху',
+      onPress: onWorldMap,
     });
   }
 

@@ -1,6 +1,6 @@
 import type { MapId } from '../map/Maps';
 
-// Pure travel rules between the town and the wilds (no ECS or Pixi, so they are unit-tested).
+// Pure travel rules between locations (no ECS or Pixi, so they are unit-tested).
 
 type Point = { x: number; y: number };
 
@@ -50,22 +50,29 @@ export function castInterrupted(
   return s.ordered || s.dead || s.cancel || (s.damaged && def.interruptOnDamage);
 }
 
-/** Where the hero is and the wilds end of the open portal pair (null = no pair). */
+/** Where the hero is and the far end of the open portal pair: its map and point (null = no pair). */
 export interface TravelState {
   at: MapId;
-  pair: Point | null;
+  pair: { at: MapId; p: Point } | null;
 }
 
 export type TravelEvent =
-  { kind: 'cast'; at: Point } | { kind: 'portal' } | { kind: 'waystone' } | { kind: 'death' };
+  | { kind: 'cast'; at: Point }
+  | { kind: 'portal' }
+  | { kind: 'waystone'; to: MapId }
+  | { kind: 'passage'; to: MapId }
+  | { kind: 'death' };
 
-/** Fixed points of a map: arrival spot, town portal spot, arrival next to the waystone and its target. */
+/**
+ * Fixed points of a map: arrival spot, town portal spot, arrival next to the waystone and next to
+ * each passage, keyed by the map that passage leads to.
+ */
 export interface MapPoints {
   name: string;
   spawn: Point;
   portal: Point | null;
   beside: Point;
-  waystoneTo: MapId;
+  passages: Partial<Record<MapId, Point>>;
 }
 
 export interface Travel {
@@ -77,43 +84,53 @@ export interface Travel {
   log: string;
   /** Remove the portals of the old pair. */
   closePair: boolean;
-  /** Wilds end of a new pair; the town end goes to `points.town.portal`. */
+  /** Far end of a new pair (in `state.pair.at`); the town end goes to the town `portal` point. */
   openPair: Point | null;
 }
 
 /**
  * Resolves a travel event. A cast or death brings the hero to the town spawn (a cast replaces the
- * pair, a death keeps it); the town portal returns to the pair point and closes the pair; a waystone
- * leads next to the waystone of its target map. Entering the town heals.
+ * pair, a death keeps it); the town portal returns to the pair point and closes the pair (a portal
+ * entered outside the town leads back to the town spawn); a waystone leads next to the waystone of
+ * the picked map; a passage leads next to the target's passage back here, or its waystone if it has
+ * none. Entering the town heals. `points` may build the target location on first use.
  */
 export function resolveTravel(
   state: TravelState,
   ev: TravelEvent,
-  points: Record<MapId, MapPoints>,
+  points: (id: MapId) => MapPoints,
 ): Travel {
   let to: MapId = 'town';
-  let arrive = points.town.spawn;
+  let arrive: Point | null = null;
   let pair = state.pair;
   let closePair = false;
   let openPair: Point | null = null;
   if (ev.kind === 'cast') {
     closePair = state.pair !== null;
-    openPair = pair = tileCenter(ev.at);
+    openPair = tileCenter(ev.at);
+    pair = { at: state.at, p: openPair };
   } else if (ev.kind === 'portal') {
-    to = 'wilds';
-    arrive = state.pair ?? points.wilds.beside;
+    if (state.at === 'town' && state.pair) {
+      to = state.pair.at;
+      arrive = state.pair.p;
+    }
     closePair = state.pair !== null;
     pair = null;
   } else if (ev.kind === 'waystone') {
-    to = points[state.at].waystoneTo;
-    arrive = points[to].beside;
+    to = ev.to;
+    arrive = points(to).beside;
+  } else if (ev.kind === 'passage') {
+    to = ev.to;
+    const target = points(to);
+    arrive = target.passages[state.at] ?? target.beside;
   }
+  const target = points(to);
   return {
     state: { at: to, pair },
     to,
-    arrive,
+    arrive: arrive ?? target.spawn,
     heal: to === 'town',
-    log: points[to].name,
+    log: target.name,
     closePair,
     openPair,
   };
